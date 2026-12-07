@@ -106,6 +106,10 @@ type UpdateCache struct {
 	LatestCommit   string    `json:"latest_commit,omitempty"`
 	CurrentCommit  string    `json:"current_commit,omitempty"`
 	CommitURL      string    `json:"commit_url,omitempty"`
+
+	// BranchComparison proves the relationship of CurrentCommit and LatestCommit
+	// on this branch. Older cache entries have no comparison.
+	BranchComparison string `json:"branch_comparison,omitempty"`
 }
 
 // UpdateInfo contains information about an available update
