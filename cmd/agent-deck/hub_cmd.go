@@ -740,7 +740,8 @@ func handleHubJoin(args []string) error {
 	if err != nil {
 		return err
 	}
-	fs := newHubCLIFlagSet("hub join")
+	const syntax = "wss://host:port --token <invite-token> [options]"
+	fs := newHubCLIFlagSetWithSyntax("hub join", syntax)
 	token := fs.String("token", "", "Invite token from agent-deck hub invite")
 	nodeName := fs.String("node-name", defaultNodeName(), "Node name to register")
 	tokenFile := fs.String("token-file", defaultTokenPath, "Path for the joined node token")
@@ -754,14 +755,14 @@ func handleHubJoin(args []string) error {
 		return err
 	}
 	if fs.NArg() != 1 {
-		return fmt.Errorf("usage: agent-deck hub join wss://host:port --token <invite-token>")
+		return fmt.Errorf("usage: agent-deck %s %s", fs.Name(), syntax)
 	}
 	hubURL := strings.TrimSpace(fs.Arg(0))
 	if err := validateHubJoinURL(hubURL); err != nil {
 		return err
 	}
 	if strings.TrimSpace(*token) == "" {
-		return fmt.Errorf("--token is required")
+		return fmt.Errorf("--token is required; usage: agent-deck %s %s", fs.Name(), syntax)
 	}
 
 	config, err := session.LoadUserConfig()
@@ -923,7 +924,8 @@ func handleHubNodesSetAdmin(args []string, admin bool) error {
 	if !admin {
 		action = "demote"
 	}
-	fs := newHubCLIFlagSet("hub nodes " + action)
+	const syntax = "[--local] [--data dir] <node-id>"
+	fs := newHubCLIFlagSetWithSyntax("hub nodes "+action, syntax)
 	dataDir := fs.String("data", defaultData, "Hub data directory")
 	local := fs.Bool("local", false, "Manage the node in the local hub data directory instead of the configured hub")
 	if err := fs.Parse(normalizeArgs(fs, args)); err != nil {
@@ -933,7 +935,7 @@ func handleHubNodesSetAdmin(args []string, admin bool) error {
 		return err
 	}
 	if fs.NArg() != 1 {
-		return fmt.Errorf("usage: agent-deck hub nodes %s [--local] [--data dir] <node-id>", action)
+		return fmt.Errorf("usage: agent-deck %s %s", fs.Name(), syntax)
 	}
 	nodeID := strings.TrimSpace(fs.Arg(0))
 	if nodeID == "" {
@@ -978,7 +980,8 @@ func handleHubNodesRename(args []string) error {
 	if err != nil {
 		return err
 	}
-	fs := newHubCLIFlagSet("hub nodes rename")
+	const syntax = "[--local] [--data dir] <node-id> <name>"
+	fs := newHubCLIFlagSetWithSyntax("hub nodes rename", syntax)
 	dataDir := fs.String("data", defaultData, "Hub data directory")
 	local := fs.Bool("local", false, "Rename the node in the local hub data directory instead of the configured hub")
 	if err := fs.Parse(normalizeArgs(fs, args)); err != nil {
@@ -988,7 +991,7 @@ func handleHubNodesRename(args []string) error {
 		return err
 	}
 	if fs.NArg() != 2 {
-		return fmt.Errorf("usage: agent-deck hub nodes rename [--local] [--data dir] <node-id> <name>")
+		return fmt.Errorf("usage: agent-deck %s %s", fs.Name(), syntax)
 	}
 	nodeID := strings.TrimSpace(fs.Arg(0))
 	name := strings.TrimSpace(fs.Arg(1))
@@ -1030,7 +1033,8 @@ func handleHubNodesRevoke(args []string) error {
 	if err != nil {
 		return err
 	}
-	fs := newHubCLIFlagSet("hub nodes revoke")
+	const syntax = "[--local] [--data dir] <node-id>"
+	fs := newHubCLIFlagSetWithSyntax("hub nodes revoke", syntax)
 	dataDir := fs.String("data", defaultData, "Hub data directory")
 	local := fs.Bool("local", false, "Revoke the node in the local hub data directory instead of the configured hub")
 	if err := fs.Parse(normalizeArgs(fs, args)); err != nil {
@@ -1040,7 +1044,7 @@ func handleHubNodesRevoke(args []string) error {
 		return err
 	}
 	if fs.NArg() != 1 {
-		return fmt.Errorf("usage: agent-deck hub nodes revoke [--local] [--data dir] <node-id>")
+		return fmt.Errorf("usage: agent-deck %s %s", fs.Name(), syntax)
 	}
 	nodeID := strings.TrimSpace(fs.Arg(0))
 	if nodeID == "" {
@@ -1566,7 +1570,8 @@ func handleHubTrustDecision(args []string, allow bool) error {
 	if allow {
 		action = "allow"
 	}
-	fs := newHubCLIFlagSet("hub trust " + action)
+	const syntax = "<node-id-or-name>"
+	fs := newHubCLIFlagSetWithSyntax("hub trust "+action, syntax)
 	if err := fs.Parse(normalizeArgs(fs, args)); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return nil
@@ -1574,7 +1579,7 @@ func handleHubTrustDecision(args []string, allow bool) error {
 		return err
 	}
 	if fs.NArg() != 1 {
-		return fmt.Errorf("usage: agent-deck hub trust %s <node-id-or-name>", action)
+		return fmt.Errorf("usage: agent-deck %s %s", fs.Name(), syntax)
 	}
 	selector := strings.TrimSpace(fs.Arg(0))
 	if selector == "" {
@@ -1714,7 +1719,8 @@ func handleHubInvitesRevoke(args []string) error {
 	if err != nil {
 		return err
 	}
-	fs := newHubCLIFlagSet("hub invites revoke")
+	const syntax = "[--local] [--data dir] <invite-id-or-token>"
+	fs := newHubCLIFlagSetWithSyntax("hub invites revoke", syntax)
 	dataDir := fs.String("data", defaultData, "Hub data directory")
 	local := fs.Bool("local", false, "Revoke the invite in the local hub data directory instead of the configured hub")
 	if err := fs.Parse(normalizeArgs(fs, args)); err != nil {
@@ -1724,7 +1730,7 @@ func handleHubInvitesRevoke(args []string) error {
 		return err
 	}
 	if fs.NArg() != 1 {
-		return fmt.Errorf("usage: agent-deck hub invites revoke [--local] [--data dir] <invite-id-or-token>")
+		return fmt.Errorf("usage: agent-deck %s %s", fs.Name(), syntax)
 	}
 	inviteID := strings.TrimSpace(fs.Arg(0))
 	if inviteID == "" {

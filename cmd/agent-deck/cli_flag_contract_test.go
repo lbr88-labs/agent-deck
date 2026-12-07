@@ -81,6 +81,51 @@ func TestCLIConstrainedFlagHelpAndErrors(t *testing.T) {
 	}
 }
 
+func TestCLIHubUsageShowsRequiredOperands(t *testing.T) {
+	tests := []struct {
+		command string
+		want    string
+	}{
+		{"join", "wss://host:port --token <invite-token>"},
+		{"nodes promote", "<node-id>"},
+		{"nodes demote", "<node-id>"},
+		{"nodes rename", "<node-id> <name>"},
+		{"nodes revoke", "<node-id>"},
+		{"trust allow", "<node-id-or-name>"},
+		{"trust deny", "<node-id-or-name>"},
+		{"invites revoke", "<invite-id-or-token>"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.command, func(t *testing.T) {
+			args := append([]string{"hub"}, strings.Fields(tc.command)...)
+			for _, help := range []bool{true, false} {
+				invocation := slices.Clone(args)
+				if help {
+					invocation = append(invocation, "--help")
+				}
+				out, errOut, err := runCLIFlagContract(t, invocation...)
+				if (err == nil) != help {
+					t.Fatalf("%v: unexpected status %v; output:\n%s%s", invocation, err, out, errOut)
+				}
+				_, usage, ok := strings.Cut(strings.ToLower(out+errOut), "usage:")
+				line, _, _ := strings.Cut(usage, "\n")
+				if !ok || !strings.Contains(line, tc.want) {
+					t.Errorf("%v: synopsis should include %q; output:\n%s%s", invocation, tc.want, out, errOut)
+				}
+			}
+		})
+	}
+
+	t.Run("join without token", func(t *testing.T) {
+		out, errOut, err := runCLIFlagContract(t, "hub", "join", "wss://hub.example.com:8421")
+		output := out + errOut
+		if err == nil || !strings.Contains(output, "--token is required") ||
+			!strings.Contains(output, "wss://host:port --token <invite-token>") {
+			t.Fatalf("missing token should show the required syntax; status %v, output:\n%s", err, output)
+		}
+	})
+}
+
 func seedCLIFlagContractPeers(t *testing.T) (profile, recipient string) {
 	t.Helper()
 	t.Setenv("AGENT_DECK_HOME", filepath.Join(t.TempDir(), "deck"))

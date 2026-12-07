@@ -123,10 +123,14 @@ func checkedStringCLIFlag(fs *flag.FlagSet, name, fallback, description string, 
 // Hub command handlers return parse errors to their dispatcher. Suppress the
 // flag package's duplicate diagnostics without discarding flag help as well.
 func newHubCLIFlagSet(name string) *flag.FlagSet {
+	return newHubCLIFlagSetWithSyntax(name, "[options]")
+}
+
+func newHubCLIFlagSetWithSyntax(name, syntax string) *flag.FlagSet {
 	fs := flag.NewFlagSet(name, flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	fs.Usage = func() {
-		fmt.Fprintf(os.Stderr, "Usage: agent-deck %s [options]\n", name)
+		fmt.Fprintf(os.Stderr, "Usage: agent-deck %s %s\n", name, syntax)
 		printHubFlagDefaults(fs)
 	}
 	return fs
