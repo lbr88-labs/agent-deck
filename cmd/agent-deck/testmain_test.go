@@ -13,6 +13,16 @@ import (
 // accidental modification of production data.
 // CRITICAL: This was missing and caused test data to overwrite production sessions!
 func TestMain(m *testing.M) {
+	// CLI subprocesses inherit the parent test's isolated HOME and tmux
+	// socket; do not reset them or write the testing package's PASS to stdout.
+	if os.Getenv("TEST_OMP_CLI_HELPER") == "1" {
+		if os.Getenv(testutil.TestIsolationMarkerEnv) != "1" || os.Getenv("TMUX_TMPDIR") == "" || os.Getenv("TMUX") != "" {
+			panic("refusing to run CLI subprocess without isolated tmux")
+		}
+		testutil.UnsetGitRepoEnv()
+		main()
+		os.Exit(0)
+	}
 	os.Exit(runTestMain(m))
 }
 

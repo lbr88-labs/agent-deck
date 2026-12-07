@@ -394,6 +394,8 @@ func UnmarshalKiroOptions(data json.RawMessage) (*KiroOptions, error) {
 
 // OmpOptions holds Oh My Pi launch options.
 type OmpOptions struct {
+	// Preset selects all OMP model roles and the default thinking level.
+	Preset        string   `json:"preset,omitempty"`
 	Model         string   `json:"model,omitempty"`
 	Models        []string `json:"models,omitempty"`
 	SmolModel     string   `json:"smol_model,omitempty"`
@@ -421,13 +423,17 @@ func (o *OmpOptions) ToArgs() []string {
 			args = append(args, flag, value)
 		}
 	}
-	appendValue("--model", o.Model)
+	if o.Preset != "" {
+		appendValue("--preset", o.Preset)
+	} else {
+		appendValue("--model", o.Model)
+		appendValue("--smol", o.SmolModel)
+		appendValue("--slow", o.SlowModel)
+		appendValue("--plan", o.PlanModel)
+	}
 	if len(o.Models) > 0 {
 		appendValue("--models", strings.Join(o.Models, ","))
 	}
-	appendValue("--smol", o.SmolModel)
-	appendValue("--slow", o.SlowModel)
-	appendValue("--plan", o.PlanModel)
 	switch o.ApprovalMode {
 	case "always-ask", "write", "yolo":
 		appendValue("--approval-mode", o.ApprovalMode)

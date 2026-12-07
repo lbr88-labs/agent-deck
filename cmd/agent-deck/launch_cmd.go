@@ -122,6 +122,7 @@ func handleLaunch(profile string, args []string) {
 	// Resume session flag
 	resumeSession := fs.String("resume-session", "", "Claude session ID to resume")
 	modelID := fs.String("model", "", "Model ID/version to use for this session (claude, codex, gemini, opencode, kiro, omp)")
+	preset := registerOmpPresetFlag(fs)
 
 	// Socket isolation (v1.7.50+, issue #687). Same semantics as
 	// `agent-deck add --tmux-socket`: overrides `[tmux].socket_name` for
@@ -148,6 +149,7 @@ func handleLaunch(profile string, args []string) {
 		fmt.Println("  agent-deck launch . -c claude")
 		fmt.Println("  agent-deck launch . -c codex --model gpt-5.6")
 		fmt.Println("  agent-deck launch . -c gemini --model gemini-3.1-pro-preview")
+		fmt.Println("  agent-deck launch . -c omp --preset my-model-preset")
 		fmt.Println("  agent-deck launch . -c claude -m \"Explain this codebase\"")
 		fmt.Println("  agent-deck launch /path/to/project -t \"My Agent\" -c claude -g work")
 		fmt.Println("  agent-deck launch . -c claude --mcp memory -m \"Research topic X\"")
@@ -194,7 +196,7 @@ func handleLaunch(profile string, args []string) {
 	sessionGroup := mergeFlags(*group, *groupShort)
 	explicitGroupProvided := strings.TrimSpace(sessionGroup) != ""
 	sessionCommandInput := mergeFlags(*command, *commandShort)
-	sessionCommandTool, sessionCommandResolved, sessionWrapperResolved, sessionCommandNote, sessionCommandIsPassthrough, cmdErr := resolveSessionCommand(sessionCommandInput, *wrapper)
+	sessionCommandTool, sessionCommandResolved, sessionWrapperResolved, sessionCommandNote, sessionCommandIsPassthrough, selectedPreset, cmdErr := resolveSessionCreationCommand(sessionCommandInput, *wrapper, *preset, *modelID)
 	if cmdErr != nil {
 		out.Error(cmdErr.Error(), ErrCodeInvalidOperation)
 		os.Exit(1)
@@ -510,6 +512,12 @@ func handleLaunch(profile string, args []string) {
 
 	if sessionWrapperResolved != "" {
 		newInstance.Wrapper = sessionWrapperResolved
+	}
+	if selectedPreset != "" {
+		if err := applyCLIOmpPreset(newInstance, selectedPreset); err != nil {
+			out.Error(err.Error(), ErrCodeInvalidOperation)
+			os.Exit(1)
+		}
 	}
 
 	selectedModelID := strings.TrimSpace(*modelID)

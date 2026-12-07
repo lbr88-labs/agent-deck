@@ -2038,6 +2038,13 @@ func handleSessionShow(profile string, args []string) {
 	modelInfo := inst.LaunchModelInfo()
 	addModelInfoJSON(jsonData, modelInfo)
 	addAutoNameJSON(jsonData, inst)
+	var ompPreset string
+	if inst.Tool == "omp" {
+		if opts := inst.GetOmpOptions(); opts != nil && opts.Preset != "" {
+			ompPreset = opts.Preset
+			jsonData["preset"] = ompPreset
+		}
+	}
 
 	if inst.Command != "" {
 		jsonData["command"] = inst.Command
@@ -2132,7 +2139,9 @@ func handleSessionShow(profile string, args []string) {
 	}
 
 	sb.WriteString(fmt.Sprintf("Tool:    %s\n", inst.Tool))
-	if modelInfo.ModelID != "" {
+	if ompPreset != "" {
+		sb.WriteString(fmt.Sprintf("Preset:  %s\n", ompPreset))
+	} else if modelInfo.ModelID != "" {
 		if modelInfo.Model != "" {
 			sb.WriteString(fmt.Sprintf("Model:   %s\n", modelInfo.Model))
 		}

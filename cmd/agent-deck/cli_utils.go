@@ -185,6 +185,54 @@ func firstNonEmpty(values ...string) string {
 	return ""
 }
 
+func registerOmpPresetFlag(fs *flag.FlagSet) *string {
+	var preset string
+	fs.Func("preset", "Saved OMP model preset for all roles (requires -c omp; cannot be combined with --model)", func(value string) error {
+		if preset != "" {
+			return fmt.Errorf("--preset can only be specified once")
+		}
+		if err := session.ValidateOmpPresetName(value); err != nil {
+			return err
+		}
+		preset = value
+		return nil
+	})
+	return &preset
+}
+
+func resolveSessionCreationCommand(raw, wrapper, preset, model string) (tool, command, resolvedWrapper, note string, passthrough bool, selectedPreset string, err error) {
+	command, selectedPreset, err = session.ParseOmpSessionCommand(raw, preset)
+	if err != nil {
+		return "", "", "", "", false, "", err
+	}
+	if command == "" {
+		if preset != "" {
+			return "", "", "", "", false, "", fmt.Errorf("--preset requires a direct OMP command (use -c omp)")
+		}
+		tool, command, resolvedWrapper, note, passthrough, err = resolveSessionCommand(raw, wrapper)
+		return
+	}
+	if selectedPreset != "" && strings.TrimSpace(model) != "" {
+		return "", "", "", "", false, "", fmt.Errorf("--preset cannot be combined with --model")
+	}
+	wrapper = strings.TrimSpace(wrapper)
+	if _, suffix, hasCommand := strings.Cut(wrapper, "{command}"); hasCommand {
+		if strings.HasPrefix(strings.TrimSpace(suffix), "-") {
+			return "", "", "", "", false, "", fmt.Errorf("pass OMP arguments with -c or --preset, not after {command} in --wrapper")
+		}
+	} else if wrapper != "" && selectedPreset != "" {
+		return "", "", "", "", false, "", fmt.Errorf("--wrapper must include {command} when using an OMP preset")
+	}
+	return "omp", command, wrapper, "", false, selectedPreset, nil
+}
+
+func applyCLIOmpPreset(inst *session.Instance, preset string) error {
+	config, _ := session.LoadUserConfig()
+	opts := session.NewOmpOptions(config)
+	opts.Preset = preset
+	return inst.SetOmpOptions(opts)
+}
+
 // resolveSessionCommand normalizes the user-provided --cmd/-c input.
 //
 // Behavior:
