@@ -1275,6 +1275,7 @@ func reorderArgsForFlagParsing(args []string) []string {
 		"extra-arg":      true,
 		"wrapper":        true,
 		"model":          true,
+		"preset":         true,
 		"w":              true,
 		"worktree":       true,
 		"location":       true,
@@ -1480,6 +1481,7 @@ func handleAdd(profile string, args []string) {
 	// Resume session flag
 	resumeSession := fs.String("resume-session", "", "Claude session ID to resume (skips new session creation)")
 	modelID := fs.String("model", "", "Model ID/version to use for this session (claude, codex, gemini, opencode, kiro, omp)")
+	preset := registerOmpPresetFlag(fs)
 	yoloMode := fs.Bool("yolo", false, "Enable YOLO mode for Gemini or Codex sessions")
 	geminiYoloMode := fs.Bool("gemini-yolo", false, "Enable YOLO mode (alias for --yolo)")
 
@@ -1514,6 +1516,7 @@ func handleAdd(profile string, args []string) {
 		fmt.Println("  agent-deck add -c claude .")
 		fmt.Println("  agent-deck add -c codex --model gpt-5.6 .")
 		fmt.Println("  agent-deck add -c gemini --model gemini-3.1-pro-preview .")
+		fmt.Println("  agent-deck add -c omp --preset my-model-preset .")
 		fmt.Println("  agent-deck -p work add               # Add to 'work' profile")
 		fmt.Println("  agent-deck add -t \"Sub-task\" --parent \"Main Project\"  # Create sub-session")
 		fmt.Println("  agent-deck add -t \"Research\" -c claude --mcp memory --mcp sequential-thinking /tmp/x")
@@ -1581,7 +1584,7 @@ func handleAdd(profile string, args []string) {
 	sessionGroup := mergeFlags(*group, *groupShort)
 	explicitGroupProvided := strings.TrimSpace(sessionGroup) != ""
 	sessionCommandInput := mergeFlags(*command, *commandShort)
-	sessionCommandTool, sessionCommandResolved, sessionWrapperResolved, sessionCommandNote, sessionCommandIsPassthrough, cmdErr := resolveSessionCommand(sessionCommandInput, *wrapper)
+	sessionCommandTool, sessionCommandResolved, sessionWrapperResolved, sessionCommandNote, sessionCommandIsPassthrough, selectedPreset, cmdErr := resolveSessionCreationCommand(sessionCommandInput, *wrapper, *preset, *modelID)
 	if cmdErr != nil {
 		fmt.Printf("Error: %v\n", cmdErr)
 		os.Exit(1)
@@ -2030,6 +2033,12 @@ func handleAdd(profile string, args []string) {
 	// Set wrapper if provided
 	if sessionWrapperResolved != "" {
 		newInstance.Wrapper = sessionWrapperResolved
+	}
+	if selectedPreset != "" {
+		if err := applyCLIOmpPreset(newInstance, selectedPreset); err != nil {
+			fmt.Printf("Error: %v\n", err)
+			os.Exit(1)
+		}
 	}
 
 	// #924 per-session named account slot — captured verbatim. The

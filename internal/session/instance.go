@@ -2669,9 +2669,9 @@ func (i *Instance) resolvedOmpOptions() *OmpOptions {
 	return NewOmpOptions(config)
 }
 
-func ompQuotedArgs(opts *OmpOptions) string {
+func ompQuotedArgs(args []string) string {
 	var out strings.Builder
-	for _, arg := range opts.ToArgs() {
+	for _, arg := range args {
 		out.WriteByte(' ')
 		out.WriteString(shellescape.Quote(arg))
 	}
@@ -2685,26 +2685,24 @@ func (i *Instance) buildOmpCommand(baseCommand string) string {
 	}
 
 	envPrefix := i.buildEnvSourceCommand()
-	cmd := strings.TrimSpace(baseCommand)
-	if cmd == "" {
-		cmd = "omp"
-	}
+	cmd, inline := ompCommandParts(baseCommand)
 	opts := i.resolvedOmpOptions()
-	args := ompQuotedArgs(opts)
+	args := ompQuotedArgs(opts.ToArgs())
 	quotedInstanceID := shellescape.Quote(i.ID)
 	quotedProfile := shellescape.Quote(sessionProfileEnvValue())
 	commandPrefix := fmt.Sprintf("AGENTDECK_INSTANCE_ID=%s AGENTDECK_PROFILE=%s %s",
 		quotedInstanceID, quotedProfile, cmd)
 
 	if opts.NoSession {
-		return envPrefix + commandPrefix + args
+		return envPrefix + commandPrefix + args + inline
 	}
 
-	identityAckRequired := !ompCommandUsesNonTUI(cmd)
+	identityAckRequired := !ompCommandUsesNonTUI(baseCommand)
 	envPrefix += i.ompIdentityLaunchSetup(identityAckRequired)
 	if identityAckRequired {
 		args += ompIdentityArgs
 	}
+	args += inline
 	sessionDir := ompAgentDeckSessionDirExpr(i.ID)
 	fresh := i.ompFreshStart
 	i.ompFreshStart = false
@@ -2805,11 +2803,8 @@ func (i *Instance) buildOmpForkCommandForTarget(target *Instance, baseCommand st
 	if target == nil {
 		return "", fmt.Errorf("cannot build OMP fork command: target instance is nil")
 	}
-	cmd := strings.TrimSpace(baseCommand)
-	if cmd == "" {
-		cmd = "omp"
-	}
-	if ompCommandUsesNonTUI(cmd) {
+	cmd, inline := ompCommandParts(baseCommand)
+	if ompCommandUsesNonTUI(baseCommand) {
 		return "", fmt.Errorf("cannot fork OMP with a non-interactive command; an interactive OMP command is required to acknowledge the child identity, and parent history is preserved")
 	}
 	// A retained fork recipe may already point at an independently acknowledged
@@ -2822,7 +2817,7 @@ func (i *Instance) buildOmpForkCommandForTarget(target *Instance, baseCommand st
 	opts.NoSession = false
 	opts.FromClaude = false
 	opts.FromCodex = false
-	args := ompQuotedArgs(opts) + ompIdentityArgs
+	args := ompQuotedArgs(opts.ToArgs()) + ompIdentityArgs + inline
 	parentSessionDir := ompAgentDeckSessionDirExpr(i.ID)
 	targetSessionDir := ompAgentDeckSessionDirExpr(target.ID)
 	commandPrefix := fmt.Sprintf("AGENTDECK_INSTANCE_ID=%s AGENTDECK_PROFILE=%s %s",
@@ -10122,6 +10117,9 @@ func (i *Instance) ApplyLaunchModel(model string) error {
 		if opts == nil {
 			userConfig, _ := LoadUserConfig()
 			opts = NewOmpOptions(userConfig)
+		}
+		if opts.Preset != "" {
+			return fmt.Errorf("cannot set an OMP model while preset %q is selected", opts.Preset)
 		}
 		opts.Model = model
 		return i.SetOmpOptions(opts)

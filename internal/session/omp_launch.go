@@ -78,6 +78,102 @@ func (i *Instance) ompIdentityAckRequired() bool {
 	return !i.resolvedOmpOptions().NoSession && !ompCommandUsesNonTUI(i.Command)
 }
 
+// ParseOmpSessionCommand recognizes a direct OMP invocation, separates the
+// preset from inline argv, and returns a shell-quoted command for persistence.
+// An empty command result means this is not a direct OMP invocation.
+func ParseOmpSessionCommand(raw, preset string) (command, selectedPreset string, err error) {
+	raw = strings.TrimSpace(raw)
+	base := raw
+	if end := strings.IndexAny(raw, " \t\r\n"); end >= 0 {
+		base = raw[:end]
+	}
+	if !isOmpExecutable(base) && !strings.ContainsAny(base, `'"\`) {
+		return "", "", nil
+	}
+	fields, ok := ompShellWords(raw)
+	if !ok {
+		if isOmpExecutable(base) {
+			return "", "", fmt.Errorf("OMP -c must be a direct command with literal arguments; use --wrapper for shell setup")
+		}
+		return "", "", nil
+	}
+	if len(fields) == 0 || !isOmpExecutable(fields[0]) {
+		return "", "", nil
+	}
+
+	var modelFlag string
+	presetStart, presetEnd := len(fields), len(fields)
+	for n := 1; n < len(fields); n++ {
+		if fields[n] == "--" {
+			// Arguments after the separator are prompts, not launch flags.
+			break
+		}
+		flag, value, assigned := strings.Cut(fields[n], "=")
+		switch flag {
+		case "--preset":
+			if preset != "" {
+				return "", "", fmt.Errorf("--preset can only be specified once (in -c or as an Agent Deck option)")
+			}
+			presetStart = n
+			if !assigned && n+1 < len(fields) {
+				n++
+				value = fields[n]
+			}
+			if err := ValidateOmpPresetName(value); err != nil {
+				return "", "", err
+			}
+			preset, presetEnd = value, n+1
+		case "--model", "--smol", "--slow", "--plan", "--provider", "--thinking":
+			modelFlag = flag
+		case "-c", "--continue", "-r", "--resume", "--restore", "--fork", "--session-dir",
+			"--session-id", "--no-session", "--from-claude", "--from-codex":
+			return "", "", fmt.Errorf("Agent Deck manages %s for OMP sessions; remove it from -c", flag)
+		}
+		if flag != "--preset" && !assigned && ompFlagConsumesRequiredValue(flag) {
+			n++
+		}
+	}
+	if preset != "" && modelFlag != "" {
+		return "", "", fmt.Errorf("--preset cannot be combined with %s", modelFlag)
+	}
+
+	return shellescape.Quote(fields[0]) + ompQuotedArgs(fields[1:presetStart]) + ompQuotedArgs(fields[presetEnd:]), preset, nil
+}
+
+// ValidateOmpPresetName leaves name matching to OMP, but rejects missing values
+// and other flags accidentally consumed as the preset name.
+func ValidateOmpPresetName(name string) error {
+	if strings.TrimSpace(name) == "" || strings.HasPrefix(name, "-") {
+		return fmt.Errorf("--preset requires a non-empty preset name, not another option")
+	}
+	return nil
+}
+
+func isOmpExecutable(command string) bool {
+	switch filepath.Base(command) {
+	case "omp", "oh-my-pi":
+		return true
+	default:
+		return false
+	}
+}
+
+// ompCommandParts lets managed flags precede direct OMP inline argv, including
+// a potential "--" separator. Other configured commands keep their own layout.
+func ompCommandParts(command string) (base, inline string) {
+	command = strings.TrimSpace(command)
+	if command == "" {
+		return "omp", ""
+	}
+	if !strings.ContainsAny(command, " \t\r\n") {
+		return command, ""
+	}
+	if fields, ok := ompShellWords(command); ok && len(fields) > 1 && isOmpExecutable(fields[0]) {
+		return shellescape.Quote(fields[0]), ompQuotedArgs(fields[1:])
+	}
+	return command, ""
+}
+
 func ompCommandUsesNonTUI(command string) bool {
 	fields, ok := ompShellWords(command)
 	if !ok {
@@ -115,7 +211,7 @@ func ompFlagConsumesRequiredValue(flag string) bool {
 	switch flag {
 	case "--cwd", "--config", "--add-dir", "--fork", "--provider", "--model",
 		"--smol", "--slow", "--plan", "--prewalk-into", "--plan-yolo-into",
-		"--max-time", "--service-tier", "--api-key", "--system-prompt",
+		"--preset", "--goal", "--max-time", "--service-tier", "--api-key", "--system-prompt", "--system-prompt-template",
 		"--append-system-prompt", "--provider-session-id", "--prompt-cache-key",
 		"--session-dir", "--models", "--tools", "--thinking", "--export",
 		"--hook", "--extension", "-e", "--trusted-extension", "--plugin-dir",
