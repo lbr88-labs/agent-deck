@@ -15,7 +15,7 @@ import (
 // caller (or a future `session switch`) feeds the prompt to a new session.
 func handleSessionHandoff(profile string, args []string) {
 	fs := flag.NewFlagSet("session handoff", flag.ExitOnError)
-	maxChars := fs.Int("max-chars", session.DefaultHandoffMaxChars, "Maximum transcript characters to include (tail-truncated)")
+	maxChars := integerCLIFlag(fs, "max-chars", session.DefaultHandoffMaxChars, "Maximum transcript characters to include (tail-truncated)")
 	outPath := fs.String("out", "", "Write the prompt to a file instead of stdout")
 	jsonOutput := fs.Bool("json", false, "Output prompt + info as JSON")
 

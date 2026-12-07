@@ -16,8 +16,10 @@ import (
 func handleSessionApprove(profile string, args []string) {
 	fs := flag.NewFlagSet("session approve", flag.ExitOnError)
 	fs.SetOutput(os.Stdout)
-	choiceFlag := fs.String("choice", "", "Approval choice: once, always, session, or displayed option number")
-	timeout := fs.Duration("timeout", 5*time.Second, "Max time to verify that the original approval prompt cleared")
+	choiceContract := flagContract{"CHOICE", "once, always (alias prefix), session, or a displayed option number from 1 to 9", "2"}
+	choiceFlag := fs.String("choice", "", "Approval choice; "+choiceContract.guidance("choice"))
+	timeoutContract := durationContract("a positive Go duration with units", "5s")
+	timeout := checkedDurationCLIFlag(fs, "timeout", 5*time.Second, "Max time to verify that the original approval prompt cleared", timeoutContract, nil)
 	jsonOutput := fs.Bool("json", false, "Output as JSON")
 	quiet := fs.Bool("q", false, "Quiet mode")
 
@@ -59,7 +61,7 @@ func handleSessionApprove(profile string, args []string) {
 		os.Exit(1)
 	}
 	if *timeout <= 0 {
-		out.Error("--timeout must be greater than zero", ErrCodeInvalidOperation)
+		out.Error(timeoutContract.invalid("timeout").Error(), ErrCodeInvalidOperation)
 		os.Exit(1)
 	}
 
@@ -128,7 +130,7 @@ func handleSessionApprove(profile string, args []string) {
 		if result.KeySent {
 			code = ErrCodeDeliveryFailed
 		}
-		out.ErrorWithData(fmt.Sprintf("failed to approve Codex prompt: %v", approveErr), code, data)
+		out.ErrorWithData(fmt.Sprintf("failed to approve Codex prompt: %v; %s", approveErr, choiceContract.guidance("choice")), code, data)
 		os.Exit(1)
 	}
 

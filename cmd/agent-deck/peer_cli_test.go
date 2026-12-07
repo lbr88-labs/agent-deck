@@ -38,7 +38,7 @@ func TestPeerCLIProfileRoundTrip(t *testing.T) {
 		t.Helper()
 		t.Setenv("AGENTDECK_INSTANCE_ID", self)
 		out.Reset()
-		return runPeerCommand(context.Background(), profile, args, io.NopCloser(strings.NewReader("")), &out)
+		return runPeerCommand(context.Background(), profile, args, io.NopCloser(strings.NewReader("")), &out, io.Discard)
 	}
 	must := func(self string, args ...string) {
 		t.Helper()

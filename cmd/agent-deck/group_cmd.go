@@ -568,7 +568,7 @@ func handleGroupCreate(profile string, args []string) {
 	defaultPath := fs.String("default-path", "", "Default working directory for new sessions in this group")
 	// v1.9.1: -1 sentinel means "flag not set; use the GroupTree default of 1 (serial)".
 	// 0 = unlimited, 1 = serial, N>=2 = bounded.
-	maxConcurrent := fs.Int("max-concurrent", -1, "Cap on simultaneous running sessions in this group (0=unlimited, 1=serial, N=cap; default: [group_defaults].max_concurrent, else 1)")
+	maxConcurrent := nonnegativeIntCLIFlag(fs, "max-concurrent", -1, "Cap on simultaneous running sessions in this group (0=unlimited, 1=serial, N=cap; default: [group_defaults].max_concurrent, else 1)", "2")
 	jsonOutput := fs.Bool("json", false, "Output as JSON")
 	quiet := fs.Bool("quiet", false, "Minimal output")
 	quietShort := fs.Bool("q", false, "Minimal output (short)")
@@ -693,7 +693,7 @@ func handleGroupUpdate(profile string, args []string) {
 	clearDefaultPath := fs.Bool("clear-default-path", false, "Clear group default working directory")
 	// v1.9.1: -1 sentinel means "flag not set; leave existing value alone".
 	// 0 = unlimited, 1 = serial, N>=2 = bounded cap.
-	maxConcurrent := fs.Int("max-concurrent", -1, "Cap simultaneous running sessions in this group (0=unlimited, 1=serial, N=cap)")
+	maxConcurrent := nonnegativeIntCLIFlag(fs, "max-concurrent", -1, "Cap simultaneous running sessions in this group (0=unlimited, 1=serial, N=cap)", "2")
 	jsonOutput := fs.Bool("json", false, "Output as JSON")
 	quiet := fs.Bool("quiet", false, "Minimal output")
 	quietShort := fs.Bool("q", false, "Minimal output (short)")
@@ -1128,8 +1128,8 @@ func handleGroupReorder(profile string, args []string) {
 	upShort := fs.Bool("u", false, "Move group up one position (short)")
 	down := fs.Bool("down", false, "Move group down one position")
 	downShort := fs.Bool("d", false, "Move group down one position (short)")
-	position := fs.Int("position", -1, "Move group to specific position (0-indexed)")
-	positionShort := fs.Int("p", -1, "Move group to specific position (short)")
+	position := nonnegativeIntCLIFlag(fs, "position", -1, "Move group to specific position (0-indexed)", "0")
+	positionShort := nonnegativeIntCLIFlag(fs, "p", -1, "Move group to specific position (short)", "0")
 	jsonOutput := fs.Bool("json", false, "Output as JSON")
 	quiet := fs.Bool("quiet", false, "Minimal output")
 	quietShort := fs.Bool("q", false, "Minimal output (short)")

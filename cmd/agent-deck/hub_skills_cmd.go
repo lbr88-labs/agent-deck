@@ -69,14 +69,13 @@ func handleHubSkillsList(profile string, args []string) error {
 			showCatalogOnly = true
 		}
 	}
-	fs := flag.NewFlagSet("hub skills list", flag.ContinueOnError)
-	fs.SetOutput(io.Discard)
+	fs := newHubCLIFlagSet("hub skills list")
 	jsonOutput := fs.Bool("json", false, "Output as JSON")
-	connectTimeout := fs.Duration("connect-timeout", 15*time.Second, "Maximum time to wait for the hub websocket connection")
-	resolveTimeout := fs.Duration("resolve-timeout", 5*time.Second, "Maximum time to wait for node/session resolution")
+	connectTimeout := durationCLIFlag(fs, "connect-timeout", 15*time.Second, "Maximum time to wait for the hub websocket connection")
+	resolveTimeout := durationCLIFlag(fs, "resolve-timeout", 5*time.Second, "Maximum time to wait for node/session resolution")
 	fs.Usage = func() {
 		fmt.Fprintln(os.Stderr, "Usage: agent-deck hub skills [attached|catalog] <node-id-or-name> <session-id-or-title> [--json]")
-		fs.PrintDefaults()
+		printHubFlagDefaults(fs)
 	}
 	if err := fs.Parse(normalizeArgs(fs, args)); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -115,17 +114,16 @@ func handleHubSkillsList(profile string, args []string) error {
 }
 
 func handleHubSkillsMutate(profile, action string, args []string) error {
-	fs := flag.NewFlagSet("hub skills "+strings.TrimPrefix(action, "skill_"), flag.ContinueOnError)
-	fs.SetOutput(io.Discard)
+	fs := newHubCLIFlagSet("hub skills " + strings.TrimPrefix(action, "skill_"))
 	jsonOutput := fs.Bool("json", false, "Output as JSON")
 	source := fs.String("source", "", "Skill source qualifier, e.g. pool")
 	restart := fs.Bool("restart", false, "Restart the remote session after changing skills")
-	connectTimeout := fs.Duration("connect-timeout", 15*time.Second, "Maximum time to wait for the hub websocket connection")
-	resolveTimeout := fs.Duration("resolve-timeout", 5*time.Second, "Maximum time to wait for node/session resolution")
+	connectTimeout := durationCLIFlag(fs, "connect-timeout", 15*time.Second, "Maximum time to wait for the hub websocket connection")
+	resolveTimeout := durationCLIFlag(fs, "resolve-timeout", 5*time.Second, "Maximum time to wait for node/session resolution")
 	fs.Usage = func() {
 		name := strings.TrimPrefix(action, "skill_")
 		fmt.Fprintf(os.Stderr, "Usage: agent-deck hub skills %s <node-id-or-name> <session-id-or-title> <skill-name> [--source pool] [--restart]\n", name)
-		fs.PrintDefaults()
+		printHubFlagDefaults(fs)
 	}
 	if err := fs.Parse(normalizeArgs(fs, args)); err != nil {
 		if errors.Is(err, flag.ErrHelp) {

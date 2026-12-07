@@ -199,7 +199,9 @@ func humanizeAge(d time.Duration) string {
 // --include-archived / --force. Registry-only unless --prune-worktree.
 func handleSessionCleanup(profile string, args []string) {
 	fs := flag.NewFlagSet("session cleanup", flag.ExitOnError)
-	days := fs.Int("days", cleanupDefaultDays, "Minimum days without activity before a dead session is a purge candidate")
+	maxDays := int(time.Duration(1<<63-1) / (24 * time.Hour))
+	daysContract := intContract(fmt.Sprintf("an integer from 0 to %d days", maxDays), "7")
+	days := checkedIntCLIFlag(fs, "days", cleanupDefaultDays, "Minimum days without activity before a dead session is a purge candidate", daysContract, nil)
 	yes := fs.Bool("yes", false, "Actually delete (skip the confirmation prompt)")
 	yesShort := fs.Bool("y", false, "Actually delete (short for --yes)")
 	dryRun := fs.Bool("dry-run", false, "Preview only; never delete even with --yes")
@@ -241,8 +243,8 @@ func handleSessionCleanup(profile string, args []string) {
 	quietMode := *quiet || *quietShort
 	out := NewCLIOutput(*jsonOutput, quietMode)
 
-	if *days < 0 {
-		out.Error("--days must be zero or positive", ErrCodeInvalidOperation)
+	if *days < 0 || *days > maxDays {
+		out.Error(daysContract.invalid("days").Error(), ErrCodeInvalidOperation)
 		os.Exit(1)
 	}
 

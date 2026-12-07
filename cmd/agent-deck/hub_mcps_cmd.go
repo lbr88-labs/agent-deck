@@ -69,14 +69,13 @@ func handleHubMCPsAttached(profile string, args []string) error {
 	if len(args) > 0 && (args[0] == "attached" || args[0] == "list" || args[0] == "ls") {
 		args = args[1:]
 	}
-	fs := flag.NewFlagSet("hub mcps attached", flag.ContinueOnError)
-	fs.SetOutput(io.Discard)
+	fs := newHubCLIFlagSet("hub mcps attached")
 	jsonOutput := fs.Bool("json", false, "Output as JSON")
-	connectTimeout := fs.Duration("connect-timeout", 15*time.Second, "Maximum time to wait for the hub websocket connection")
-	resolveTimeout := fs.Duration("resolve-timeout", 5*time.Second, "Maximum time to wait for node/session resolution")
+	connectTimeout := durationCLIFlag(fs, "connect-timeout", 15*time.Second, "Maximum time to wait for the hub websocket connection")
+	resolveTimeout := durationCLIFlag(fs, "resolve-timeout", 5*time.Second, "Maximum time to wait for node/session resolution")
 	fs.Usage = func() {
 		fmt.Fprintln(os.Stderr, "Usage: agent-deck hub mcps attached <node-id-or-name> <session-id-or-title> [--json]")
-		fs.PrintDefaults()
+		printHubFlagDefaults(fs)
 	}
 	if err := fs.Parse(normalizeArgs(fs, args)); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -109,14 +108,13 @@ func handleHubMCPsAttached(profile string, args []string) error {
 }
 
 func handleHubMCPsCatalog(profile string, args []string) error {
-	fs := flag.NewFlagSet("hub mcps catalog", flag.ContinueOnError)
-	fs.SetOutput(io.Discard)
+	fs := newHubCLIFlagSet("hub mcps catalog")
 	jsonOutput := fs.Bool("json", false, "Output as JSON")
-	connectTimeout := fs.Duration("connect-timeout", 15*time.Second, "Maximum time to wait for the hub websocket connection")
-	resolveTimeout := fs.Duration("resolve-timeout", 5*time.Second, "Maximum time to wait for node/session resolution")
+	connectTimeout := durationCLIFlag(fs, "connect-timeout", 15*time.Second, "Maximum time to wait for the hub websocket connection")
+	resolveTimeout := durationCLIFlag(fs, "resolve-timeout", 5*time.Second, "Maximum time to wait for node/session resolution")
 	fs.Usage = func() {
 		fmt.Fprintln(os.Stderr, "Usage: agent-deck hub mcps catalog <node-id-or-name> <session-id-or-title> [--json]")
-		fs.PrintDefaults()
+		printHubFlagDefaults(fs)
 	}
 	if err := fs.Parse(normalizeArgs(fs, args)); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -150,19 +148,18 @@ func handleHubMCPsCatalog(profile string, args []string) error {
 }
 
 func handleHubMCPsMutate(profile, action string, args []string) error {
-	fs := flag.NewFlagSet("hub mcps "+strings.TrimPrefix(action, "mcp_"), flag.ContinueOnError)
-	fs.SetOutput(io.Discard)
+	fs := newHubCLIFlagSet("hub mcps " + strings.TrimPrefix(action, "mcp_"))
 	jsonOutput := fs.Bool("json", false, "Output as JSON")
 	global := fs.Bool("global", false, "Use global MCP scope")
 	user := fs.Bool("user", false, "Use user MCP scope")
-	scope := fs.String("scope", "", "MCP scope: local, global, or user")
+	scope := checkedStringCLIFlag(fs, "scope", "", "MCP scope", hubMCPScopeContract, validHubMCPScope)
 	restart := fs.Bool("restart", false, "Restart the remote session after changing MCPs")
-	connectTimeout := fs.Duration("connect-timeout", 15*time.Second, "Maximum time to wait for the hub websocket connection")
-	resolveTimeout := fs.Duration("resolve-timeout", 5*time.Second, "Maximum time to wait for node/session resolution")
+	connectTimeout := durationCLIFlag(fs, "connect-timeout", 15*time.Second, "Maximum time to wait for the hub websocket connection")
+	resolveTimeout := durationCLIFlag(fs, "resolve-timeout", 5*time.Second, "Maximum time to wait for node/session resolution")
 	fs.Usage = func() {
 		name := strings.TrimPrefix(action, "mcp_")
 		fmt.Fprintf(os.Stderr, "Usage: agent-deck hub mcps %s <node-id-or-name> <session-id-or-title> <mcp-name> [--scope local|global|user] [--restart]\n", name)
-		fs.PrintDefaults()
+		printHubFlagDefaults(fs)
 	}
 	if err := fs.Parse(normalizeArgs(fs, args)); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -201,17 +198,16 @@ func handleHubMCPsMutate(profile, action string, args []string) error {
 }
 
 func handleHubMCPsMove(profile string, args []string) error {
-	fs := flag.NewFlagSet("hub mcps move", flag.ContinueOnError)
-	fs.SetOutput(io.Discard)
+	fs := newHubCLIFlagSet("hub mcps move")
 	jsonOutput := fs.Bool("json", false, "Output as JSON")
-	fromScope := fs.String("from", "", "Current MCP scope: local, global, or user; auto-detected when omitted")
-	toScope := fs.String("scope", "", "Destination MCP scope: local, global, or user")
+	fromScope := checkedStringCLIFlag(fs, "from", "", "Current MCP scope (auto-detected when omitted)", hubMCPScopeContract, validHubMCPScope)
+	toScope := checkedStringCLIFlag(fs, "scope", "", "Destination MCP scope", hubMCPScopeContract, validHubMCPScope)
 	restart := fs.Bool("restart", false, "Restart the remote session after changing MCPs")
-	connectTimeout := fs.Duration("connect-timeout", 15*time.Second, "Maximum time to wait for the hub websocket connection")
-	resolveTimeout := fs.Duration("resolve-timeout", 5*time.Second, "Maximum time to wait for node/session resolution")
+	connectTimeout := durationCLIFlag(fs, "connect-timeout", 15*time.Second, "Maximum time to wait for the hub websocket connection")
+	resolveTimeout := durationCLIFlag(fs, "resolve-timeout", 5*time.Second, "Maximum time to wait for node/session resolution")
 	fs.Usage = func() {
 		fmt.Fprintln(os.Stderr, "Usage: agent-deck hub mcps move <node-id-or-name> <session-id-or-title> <mcp-name> <scope> [--from scope] [--restart]")
-		fs.PrintDefaults()
+		printHubFlagDefaults(fs)
 	}
 	if err := fs.Parse(normalizeArgs(fs, args)); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -438,6 +434,13 @@ func hubMCPScopeFromFlags(scope string, global, user bool) (string, error) {
 	}
 }
 
+var hubMCPScopeContract = flagContract{"SCOPE", "local, global, or user", "user"}
+
+func validHubMCPScope(scope string) bool {
+	_, err := normalizeHubMCPScope(scope)
+	return err == nil
+}
+
 func normalizeHubMCPScope(scope string) (string, error) {
 	scope = strings.ToLower(strings.TrimSpace(scope))
 	if scope == "" {
@@ -447,7 +450,7 @@ func normalizeHubMCPScope(scope string) (string, error) {
 	case "local", "global", "user":
 		return scope, nil
 	default:
-		return "", fmt.Errorf("unsupported MCP scope %q; use local, global, or user", scope)
+		return "", fmt.Errorf("unsupported MCP scope %q; %s", scope, hubMCPScopeContract.guidance("scope"))
 	}
 }
 

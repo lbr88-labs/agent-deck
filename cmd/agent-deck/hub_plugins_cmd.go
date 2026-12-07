@@ -67,14 +67,13 @@ func handleHubPluginsList(profile string, args []string) error {
 			args = args[1:]
 		}
 	}
-	fs := flag.NewFlagSet("hub plugins list", flag.ContinueOnError)
-	fs.SetOutput(io.Discard)
+	fs := newHubCLIFlagSet("hub plugins list")
 	jsonOutput := fs.Bool("json", false, "Output as JSON")
-	connectTimeout := fs.Duration("connect-timeout", 15*time.Second, "Maximum time to wait for the hub websocket connection")
-	resolveTimeout := fs.Duration("resolve-timeout", 5*time.Second, "Maximum time to wait for node/session resolution")
+	connectTimeout := durationCLIFlag(fs, "connect-timeout", 15*time.Second, "Maximum time to wait for the hub websocket connection")
+	resolveTimeout := durationCLIFlag(fs, "resolve-timeout", 5*time.Second, "Maximum time to wait for node/session resolution")
 	fs.Usage = func() {
 		fmt.Fprintln(os.Stderr, "Usage: agent-deck hub plugins [attached|catalog] <node-id-or-name> <session-id-or-title> [--json]")
-		fs.PrintDefaults()
+		printHubFlagDefaults(fs)
 	}
 	if err := fs.Parse(normalizeArgs(fs, args)); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -110,17 +109,16 @@ func handleHubPluginsList(profile string, args []string) error {
 }
 
 func handleHubPluginsMutate(profile, action string, args []string) error {
-	fs := flag.NewFlagSet("hub plugins "+strings.TrimPrefix(action, "plugin_"), flag.ContinueOnError)
-	fs.SetOutput(io.Discard)
+	fs := newHubCLIFlagSet("hub plugins " + strings.TrimPrefix(action, "plugin_"))
 	jsonOutput := fs.Bool("json", false, "Output as JSON")
 	restart := fs.Bool("restart", false, "Restart the remote session after changing plugins")
 	noChannelLink := fs.Bool("no-channel-link", false, "For channel-emitting plugins, do not auto-add channels")
-	connectTimeout := fs.Duration("connect-timeout", 15*time.Second, "Maximum time to wait for the hub websocket connection")
-	resolveTimeout := fs.Duration("resolve-timeout", 5*time.Second, "Maximum time to wait for node/session resolution")
+	connectTimeout := durationCLIFlag(fs, "connect-timeout", 15*time.Second, "Maximum time to wait for the hub websocket connection")
+	resolveTimeout := durationCLIFlag(fs, "resolve-timeout", 5*time.Second, "Maximum time to wait for node/session resolution")
 	fs.Usage = func() {
 		name := strings.TrimPrefix(action, "plugin_")
 		fmt.Fprintf(os.Stderr, "Usage: agent-deck hub plugins %s <node-id-or-name> <session-id-or-title> <plugin-name> [--restart] [--no-channel-link]\n", name)
-		fs.PrintDefaults()
+		printHubFlagDefaults(fs)
 	}
 	if err := fs.Parse(normalizeArgs(fs, args)); err != nil {
 		if errors.Is(err, flag.ErrHelp) {

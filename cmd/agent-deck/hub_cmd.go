@@ -205,17 +205,28 @@ func handleHubServe(args []string) error {
 	if err != nil {
 		return err
 	}
-	fs := flag.NewFlagSet("hub serve", flag.ContinueOnError)
-	fs.SetOutput(io.Discard)
+	fs := newHubCLIFlagSet("hub serve")
 	listen := fs.String("listen", "127.0.0.1:8421", "Listen address for the hub server")
+	describeCLIFlag(fs, "listen", flagContract{"HOST:PORT", "a host:port address (bracket IPv6 literals)", "127.0.0.1:8421"}, func() bool {
+		_, _, err := net.SplitHostPort(*listen)
+		return err == nil
+	})
 	dataDir := fs.String("data", defaultData, "Hub data directory")
-	advertiseURL := fs.String("url", "", "Public wss:// hub URL printed by invites")
+	advertiseURL := fs.String("url", "", "Public hub URL printed by invites")
+	hubURLContract := flagContract{"URL", "a wss:// URL with a host and no path", "wss://hub.example.com:8421"}
+	describeCLIFlag(fs, "url", hubURLContract, func() bool {
+		if strings.TrimSpace(*advertiseURL) == "" {
+			return true
+		}
+		_, err := normalizeHubAdvertiseURL(*advertiseURL)
+		return err == nil
+	})
 	tlsCert := fs.String("tls-cert", "", "TLS certificate file; defaults to a generated self-signed cert in --data")
 	tlsKey := fs.String("tls-key", "", "TLS private key file; defaults to a generated self-signed key in --data")
 	bootstrapAdmin := fs.String("bootstrap-admin", "", "Create a first-run admin invite for this node name when no nodes exist")
 	fs.Usage = func() {
 		fmt.Fprintln(os.Stderr, "Usage: agent-deck hub serve [--listen addr] [--url wss://host:port] [--bootstrap-admin node-name] [--data dir] [--tls-cert cert.pem --tls-key key.pem]")
-		fs.PrintDefaults()
+		printHubFlagDefaults(fs)
 	}
 	if err := fs.Parse(normalizeArgs(fs, args)); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -493,12 +504,15 @@ func handleHubInvite(args []string) error {
 	if err != nil {
 		return err
 	}
-	fs := flag.NewFlagSet("hub invite", flag.ContinueOnError)
-	fs.SetOutput(io.Discard)
+	fs := newHubCLIFlagSet("hub invite")
 	dataDir := fs.String("data", defaultData, "Hub data directory")
-	ttl := fs.Duration("ttl", 24*time.Hour, "Invite lifetime")
+	ttl := positiveDurationCLIFlag(fs, "ttl", 24*time.Hour, "Invite lifetime", "24h")
 	admin := fs.Bool("admin", false, "Invite the node as a hub admin")
 	local := fs.Bool("local", false, "Create the invite from the local hub data directory instead of the configured hub")
+	fs.Usage = func() {
+		fmt.Fprintln(os.Stderr, "Usage: agent-deck hub invite [options] <node-name>")
+		printHubFlagDefaults(fs)
+	}
 	if err := fs.Parse(normalizeArgs(fs, args)); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return nil
@@ -507,9 +521,6 @@ func handleHubInvite(args []string) error {
 	}
 	if fs.NArg() != 1 {
 		return fmt.Errorf("usage: agent-deck hub invite [--admin] [--local] [--data dir] [--ttl duration] <node-name>")
-	}
-	if *ttl <= 0 {
-		return fmt.Errorf("--ttl must be greater than zero")
 	}
 	nodeName := strings.TrimSpace(fs.Arg(0))
 	if nodeName == "" {
@@ -729,8 +740,7 @@ func handleHubJoin(args []string) error {
 	if err != nil {
 		return err
 	}
-	fs := flag.NewFlagSet("hub join", flag.ContinueOnError)
-	fs.SetOutput(io.Discard)
+	fs := newHubCLIFlagSet("hub join")
 	token := fs.String("token", "", "Invite token from agent-deck hub invite")
 	nodeName := fs.String("node-name", defaultNodeName(), "Node name to register")
 	tokenFile := fs.String("token-file", defaultTokenPath, "Path for the joined node token")
@@ -794,8 +804,7 @@ func handleHubJoin(args []string) error {
 }
 
 func handleHubStatus(args []string) error {
-	fs := flag.NewFlagSet("hub status", flag.ContinueOnError)
-	fs.SetOutput(io.Discard)
+	fs := newHubCLIFlagSet("hub status")
 	jsonOutput := fs.Bool("json", false, "Output hub status as JSON")
 	if err := fs.Parse(normalizeArgs(fs, args)); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -846,8 +855,7 @@ func handleHubNodes(args []string) error {
 	if err != nil {
 		return err
 	}
-	fs := flag.NewFlagSet("hub nodes", flag.ContinueOnError)
-	fs.SetOutput(io.Discard)
+	fs := newHubCLIFlagSet("hub nodes")
 	dataDir := fs.String("data", defaultData, "Hub data directory")
 	jsonOutput := fs.Bool("json", false, "Output nodes as JSON")
 	local := fs.Bool("local", false, "List nodes from the local hub data directory instead of the configured hub")
@@ -915,8 +923,7 @@ func handleHubNodesSetAdmin(args []string, admin bool) error {
 	if !admin {
 		action = "demote"
 	}
-	fs := flag.NewFlagSet("hub nodes "+action, flag.ContinueOnError)
-	fs.SetOutput(io.Discard)
+	fs := newHubCLIFlagSet("hub nodes " + action)
 	dataDir := fs.String("data", defaultData, "Hub data directory")
 	local := fs.Bool("local", false, "Manage the node in the local hub data directory instead of the configured hub")
 	if err := fs.Parse(normalizeArgs(fs, args)); err != nil {
@@ -971,8 +978,7 @@ func handleHubNodesRename(args []string) error {
 	if err != nil {
 		return err
 	}
-	fs := flag.NewFlagSet("hub nodes rename", flag.ContinueOnError)
-	fs.SetOutput(io.Discard)
+	fs := newHubCLIFlagSet("hub nodes rename")
 	dataDir := fs.String("data", defaultData, "Hub data directory")
 	local := fs.Bool("local", false, "Rename the node in the local hub data directory instead of the configured hub")
 	if err := fs.Parse(normalizeArgs(fs, args)); err != nil {
@@ -1024,8 +1030,7 @@ func handleHubNodesRevoke(args []string) error {
 	if err != nil {
 		return err
 	}
-	fs := flag.NewFlagSet("hub nodes revoke", flag.ContinueOnError)
-	fs.SetOutput(io.Discard)
+	fs := newHubCLIFlagSet("hub nodes revoke")
 	dataDir := fs.String("data", defaultData, "Hub data directory")
 	local := fs.Bool("local", false, "Revoke the node in the local hub data directory instead of the configured hub")
 	if err := fs.Parse(normalizeArgs(fs, args)); err != nil {
@@ -1411,18 +1416,17 @@ func newConfiguredHubClient(profile string, hubConfig session.HubSettings, callb
 }
 
 func handleHubShell(profile string, args []string) error {
-	fs := flag.NewFlagSet("hub shell", flag.ContinueOnError)
-	fs.SetOutput(io.Discard)
+	fs := newHubCLIFlagSet("hub shell")
 	title := fs.String("title", "", "Title for the remote shell session")
 	cwd := fs.String("cwd", "", "Working directory for the remote shell session")
 	group := fs.String("group", "", "Group path for the remote shell session")
 	noAttach := fs.Bool("no-attach", false, "Create the remote shell session without attaching")
 	jsonOutput := fs.Bool("json", false, "Output the created session as JSON; implies --no-attach")
-	connectTimeout := fs.Duration("connect-timeout", 15*time.Second, "Maximum time to wait for the hub websocket connection")
-	resolveTimeout := fs.Duration("resolve-timeout", 5*time.Second, "Maximum time to wait for node-name resolution from hub snapshots")
+	connectTimeout := durationCLIFlag(fs, "connect-timeout", 15*time.Second, "Maximum time to wait for the hub websocket connection")
+	resolveTimeout := durationCLIFlag(fs, "resolve-timeout", 5*time.Second, "Maximum time to wait for node-name resolution from hub snapshots")
 	fs.Usage = func() {
 		fmt.Fprintln(os.Stderr, "Usage: agent-deck hub shell <node-id-or-name> [--cwd path] [--title name] [--group group] [--no-attach]")
-		fs.PrintDefaults()
+		printHubFlagDefaults(fs)
 	}
 	if err := fs.Parse(normalizeArgs(fs, args)); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -1532,8 +1536,7 @@ func handleHubTrust(args []string) error {
 }
 
 func handleHubTrustPending(args []string) error {
-	fs := flag.NewFlagSet("hub trust pending", flag.ContinueOnError)
-	fs.SetOutput(io.Discard)
+	fs := newHubCLIFlagSet("hub trust pending")
 	jsonOutput := fs.Bool("json", false, "Output pending trust requests as JSON")
 	if err := fs.Parse(normalizeArgs(fs, args)); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -1563,8 +1566,7 @@ func handleHubTrustDecision(args []string, allow bool) error {
 	if allow {
 		action = "allow"
 	}
-	fs := flag.NewFlagSet("hub trust "+action, flag.ContinueOnError)
-	fs.SetOutput(io.Discard)
+	fs := newHubCLIFlagSet("hub trust " + action)
 	if err := fs.Parse(normalizeArgs(fs, args)); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return nil
@@ -1669,8 +1671,7 @@ func handleHubInvites(args []string) error {
 	if err != nil {
 		return err
 	}
-	fs := flag.NewFlagSet("hub invites", flag.ContinueOnError)
-	fs.SetOutput(io.Discard)
+	fs := newHubCLIFlagSet("hub invites")
 	dataDir := fs.String("data", defaultData, "Hub data directory")
 	jsonOutput := fs.Bool("json", false, "Output invites as JSON")
 	local := fs.Bool("local", false, "List invites from the local hub data directory instead of the configured hub")
@@ -1713,8 +1714,7 @@ func handleHubInvitesRevoke(args []string) error {
 	if err != nil {
 		return err
 	}
-	fs := flag.NewFlagSet("hub invites revoke", flag.ContinueOnError)
-	fs.SetOutput(io.Discard)
+	fs := newHubCLIFlagSet("hub invites revoke")
 	dataDir := fs.String("data", defaultData, "Hub data directory")
 	local := fs.Bool("local", false, "Revoke the invite in the local hub data directory instead of the configured hub")
 	if err := fs.Parse(normalizeArgs(fs, args)); err != nil {
@@ -1805,8 +1805,7 @@ func handleHubConnect(profile string, args []string) error {
 }
 
 func handleHubConnectWithContext(ctx context.Context, profile string, args []string) error {
-	fs := flag.NewFlagSet("hub connect", flag.ContinueOnError)
-	fs.SetOutput(io.Discard)
+	fs := newHubCLIFlagSet("hub connect")
 	if err := fs.Parse(normalizeArgs(fs, args)); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return nil

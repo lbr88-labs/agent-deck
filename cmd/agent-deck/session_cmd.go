@@ -13,12 +13,14 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"al.essio.dev/pkg/shellescape"
 
 	"github.com/asheshgoplani/agent-deck/internal/clipboard"
 	"github.com/asheshgoplani/agent-deck/internal/git"
 	"github.com/asheshgoplani/agent-deck/internal/jujutsu"
+	"github.com/asheshgoplani/agent-deck/internal/peermsg"
 	"github.com/asheshgoplani/agent-deck/internal/send"
 	"github.com/asheshgoplani/agent-deck/internal/session"
 	"github.com/asheshgoplani/agent-deck/internal/statedb"
@@ -926,7 +928,7 @@ func handleSessionRestart(profile string, args []string) {
 	force := fs.Bool("force", false, "Restart even if the session is already healthy and fresh (bypasses issue #30 guard)")
 	all := fs.Bool("all", false, "Restart all active sessions")
 	envFlags := make(envVarFlags)
-	fs.Var(&envFlags, "env", "Environment variable in KEY=VALUE format for the restarted process (can be repeated)")
+	fs.Var(&envFlags, "env", "`KEY=VALUE` Environment variable for the restarted process (can be repeated); "+envAssignmentContract.guidance("env"))
 
 	fs.Usage = func() {
 		fmt.Println("Usage: agent-deck session restart [id|title] [options]")
@@ -3089,6 +3091,36 @@ func sessionSendFromAgent() bool {
 	return false
 }
 
+// Leave ordinary shell-quoted text intact, but escape controls that would act
+// on the terminal displaying the hint. printf emits the original bytes when
+// the command is pasted. LF is kept literal, so substitution cannot strip it.
+func quotePeerShellArg(value string) string {
+	var out strings.Builder
+	start := 0
+	for i, r := range value {
+		if r == '\n' || r == '\t' || (!unicode.IsControl(r) && r != utf8.RuneError) {
+			continue
+		}
+		_, size := utf8.DecodeRuneInString(value[i:])
+		if i > start {
+			out.WriteString(shellescape.Quote(value[start:i]))
+		}
+		out.WriteString(`"$(printf '`)
+		for j := i; j < i+size; j++ {
+			fmt.Fprintf(&out, `\%03o`, value[j])
+		}
+		out.WriteString(`')"`)
+		start = i + size
+	}
+	if start == 0 {
+		return shellescape.Quote(value)
+	}
+	if start < len(value) {
+		out.WriteString(shellescape.Quote(value[start:]))
+	}
+	return out.String()
+}
+
 // handleSessionSend queues an explicit operator instruction or pre-fills a draft.
 func handleSessionSend(profile string, args []string) {
 	fs := flag.NewFlagSet("session send", flag.ExitOnError)
@@ -3101,11 +3133,12 @@ func handleSessionSend(profile string, args []string) {
 	draft := fs.Bool("draft", false, "Pre-fill a single-line prompt without submitting (incompatible with --wait/--stream/--no-wait)")
 	messageFile := fs.String("message-file", "", "Read the message from a file ('-' for stdin) instead of a positional argument; avoids shell quoting of long prompts")
 	deferIfBusy := fs.Bool("defer-if-busy", false, "Hold delivery until the target is idle (turn-finished, hook-driven) instead of interrupting a mid-generation turn (incompatible with --no-wait)")
-	deferTimeout := fs.Duration("defer-timeout", 30*time.Minute, "Max time --defer-if-busy holds a busy target before dropping the message with a non-zero exit")
-	timeout := fs.Duration("timeout", 10*time.Minute, "Max time to wait for the agent to become ready and (with --wait) to finish processing")
-	streamIdle := fs.Duration("stream-idle", 10*time.Second, "Max idle time before --stream aborts with error")
-	streamCharBudget := fs.Int("stream-char-budget", 4000, "Char budget for text flush in --stream mode")
-	fs.Int("stream-tool-budget", 3, "Legacy compatibility flag (inbox replies contain text)")
+	deferTimeout := durationCLIFlag(fs, "defer-timeout", 30*time.Minute, "How long --defer-if-busy waits before dropping the message (non-positive values wait indefinitely)")
+	timeoutContract := durationContract("a positive Go duration with units", "10m")
+	timeout := checkedDurationCLIFlag(fs, "timeout", 10*time.Minute, "Max time to wait for the agent to become ready and (with --wait) to finish processing", timeoutContract, nil)
+	streamIdle := durationCLIFlag(fs, "stream-idle", 10*time.Second, "Max idle time before --stream aborts (non-positive values use the default)")
+	streamCharBudget := integerCLIFlag(fs, "stream-char-budget", 4000, "Char budget for text flush in --stream mode (non-positive values use the default)")
+	integerCLIFlag(fs, "stream-tool-budget", 3, "Legacy compatibility flag (inbox replies contain text)")
 
 	fs.Usage = func() {
 		fmt.Println("Usage: agent-deck session send <id|title> <message> [options]")
@@ -3151,7 +3184,7 @@ func handleSessionSend(profile string, args []string) {
 	}
 
 	if *timeout <= 0 {
-		out.Error("--timeout must be positive", ErrCodeInvalidOperation)
+		out.Error(timeoutContract.invalid("timeout").Error(), ErrCodeInvalidOperation)
 		os.Exit(1)
 	}
 
@@ -3167,15 +3200,13 @@ func handleSessionSend(profile string, args []string) {
 		os.Exit(1)
 	}
 
-	// Agent-originated sends belong in the durable inbox. Reject before reading
-	// the body or touching a recipient, including for --draft and --no-wait.
-	if sessionSendFromAgent() {
-		out.Error("for peer messages use agent-deck message send", ErrCodeInvalidOperation)
-		os.Exit(1)
-	}
-
 	sessionRef := remaining[0]
-	message, err := resolveMessageInput(strings.Join(remaining[1:], " "), *messageFile, os.Stdin)
+	fromAgent := sessionSendFromAgent()
+	inputLimit := 0
+	if fromAgent {
+		inputLimit = peermsg.MaxBodyBytes
+	}
+	message, err := resolveMessageInputLimited(strings.Join(remaining[1:], " "), *messageFile, os.Stdin, inputLimit)
 	if err != nil {
 		out.Error(err.Error(), ErrCodeInvalidOperation)
 		os.Exit(1)
@@ -3187,6 +3218,7 @@ func handleSessionSend(profile string, args []string) {
 		out.Error(err.Error(), ErrCodeNotFound)
 		os.Exit(1)
 	}
+	defer storage.Close()
 
 	// Resolve session
 	inst, errMsg, errCode := ResolveSession(sessionRef, instances)
@@ -3197,6 +3229,24 @@ func handleSessionSend(profile string, args []string) {
 		}
 		os.Exit(1)
 		return // unreachable, satisfies staticcheck SA5011
+	}
+
+	// Refuse managed callers before any delivery. Use the resolved ID because
+	// peer mail does not accept session titles or prefixes.
+	if fromAgent {
+		switch {
+		case strings.TrimSpace(message) == "":
+			out.Error("use agent-deck message send for peer messages; it requires a non-blank message", ErrCodeInvalidOperation)
+		case len(message) > peermsg.MaxBodyBytes:
+			out.Error(fmt.Sprintf("use agent-deck message send for peer messages; it accepts bodies up to %d bytes", peermsg.MaxBodyBytes), ErrCodeInvalidOperation)
+		case strings.IndexByte(message, 0) >= 0:
+			out.Error("use agent-deck message send for peer messages; a shell argument cannot contain NUL bytes", ErrCodeInvalidOperation)
+		default:
+			command := fmt.Sprintf("agent-deck -p %s message send -- %s %s",
+				quotePeerShellArg(storage.Profile()), quotePeerShellArg(inst.ID), quotePeerShellArg(message))
+			out.Error("for peer messages run:\n"+command, ErrCodeInvalidOperation)
+		}
+		os.Exit(1)
 	}
 
 	// Check if session is running
@@ -4941,8 +4991,9 @@ func handleSessionChildren(profile string, args []string) {
 	quiet := fs.Bool("quiet", false, "Minimal output")
 	quietShort := fs.Bool("q", false, "Minimal output (short)")
 	follow := fs.Bool("follow", false, "Stream child state changes as JSONL (one event per line) until interrupted")
-	interval := fs.Duration("interval", 2*time.Second, "Poll interval for --follow")
-	heartbeat := fs.Duration("heartbeat", 60*time.Second, "Heartbeat event interval for --follow (0 disables)")
+	intervalContract := durationContract("a positive Go duration with units", "2s")
+	interval := checkedDurationCLIFlag(fs, "interval", 2*time.Second, "Poll interval for --follow", intervalContract, nil)
+	heartbeat := durationCLIFlag(fs, "heartbeat", 60*time.Second, "Heartbeat event interval for --follow (non-positive values disable it)")
 	untilDone := fs.Bool("until-done", false, "With --follow: exit 0 once every child is terminal (done sentinel, error, or stopped)")
 	fs.Usage = func() {
 		fmt.Println("Usage: agent-deck session children [id|title] [options]")
@@ -4999,7 +5050,7 @@ func handleSessionChildren(profile string, args []string) {
 	// busy-loop that reopens storage every pass. Reject rather than clamp: a
 	// silently different interval than asked for is its own surprise.
 	if *follow && *interval <= 0 {
-		out.Error("--interval must be positive", ErrCodeInvalidOperation)
+		out.Error(intervalContract.invalid("interval").Error(), ErrCodeInvalidOperation)
 		os.Exit(1)
 	}
 	if *follow {
@@ -5036,9 +5087,17 @@ func handleSessionSearch(profile string, args []string) {
 	jsonOutput := fs.Bool("json", false, "Output as JSON")
 	quiet := fs.Bool("quiet", false, "Minimal output")
 	quietShort := fs.Bool("q", false, "Minimal output (short)")
-	limit := fs.Int("limit", 20, "Maximum number of results to return")
-	recentDays := fs.Int("days", 30, "Only search sessions modified within the last N days (0 = all)")
-	tierFlag := fs.String("tier", "auto", "Index tier: instant, balanced, auto")
+	limit := integerCLIFlag(fs, "limit", 20, "Maximum number of results to return (non-positive values mean all)")
+	recentDays := integerCLIFlag(fs, "days", 30, "Only search sessions modified within the last N days (0 = all)")
+	tierFlag := checkedStringCLIFlag(fs, "tier", "auto", "Search index tier",
+		flagContract{"TIER", "instant, balanced, or auto", "instant"}, func(value string) bool {
+			switch value {
+			case "instant", "balanced", "auto":
+				return true
+			default:
+				return false
+			}
+		})
 
 	fs.Usage = func() {
 		fmt.Println("Usage: agent-deck session search <query> [options]")

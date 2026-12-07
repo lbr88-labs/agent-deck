@@ -50,11 +50,13 @@ func parseWebCommandOptions(args []string) (webCommandOptions, error) {
 	fs.StringVar(&options.listenAddr, "listen", "127.0.0.1:8420", "Listen address for web server")
 	fs.BoolVar(&options.readOnly, "read-only", false, "Run in read-only mode (input disabled)")
 	fs.StringVar(&options.token, "token", "", "Bearer token for API/WS access")
-	fs.StringVar(&options.tokenFile, "token-file", "", "Read bearer token for API/WS access from a 0600 file (keeps the secret out of the process argv)")
+	fs.StringVar(&options.tokenFile, "token-file", "", "Read a bearer token without exposing it through the process argv; "+webTokenFileContract.guidance("token-file"))
 	fs.BoolVar(&options.insecureBind, "insecure-bind", false, "Allow binding a non-loopback address with no --token or --token-file (UNSAFE: exposes an unauthenticated RCE surface to the network)")
 	fs.BoolVar(&options.pushEnabled, "push", false, "Enable web push notifications (auto-generates VAPID keys per profile)")
 	fs.StringVar(&options.pushVAPIDSubject, "push-vapid-subject", "mailto:agentdeck@localhost", "VAPID subject used for web push notifications")
+	pushIntervalContract := durationContract("a non-negative Go duration with units (0 disables; positive values require --push)", "10s --push")
 	fs.DurationVar(&options.pushTestEvery, "push-test-every", 0, "Send periodic push test notifications at this interval (e.g. 10s, 1m); 0 disables")
+	describeCLIFlag(fs, "push-test-every", pushIntervalContract, nil)
 	fs.BoolVar(&options.noTUI, "no-tui", false, "Run in headless mode (HTTP server only, no bubbletea TUI)")
 
 	fs.Usage = func() {
@@ -92,10 +94,10 @@ func parseWebCommandOptions(args []string) (webCommandOptions, error) {
 		return webCommandOptions{}, fmt.Errorf("unexpected arguments: %v", fs.Args())
 	}
 	if options.pushTestEvery < 0 {
-		return webCommandOptions{}, fmt.Errorf("--push-test-every must be >= 0")
+		return webCommandOptions{}, pushIntervalContract.invalid("push-test-every")
 	}
 	if options.pushTestEvery > 0 && !options.pushEnabled {
-		return webCommandOptions{}, fmt.Errorf("--push-test-every requires --push")
+		return webCommandOptions{}, fmt.Errorf("--push-test-every requires --push; %s", pushIntervalContract.guidance("push-test-every"))
 	}
 	return options, nil
 }
@@ -103,7 +105,7 @@ func parseWebCommandOptions(args []string) (webCommandOptions, error) {
 func buildWebServerFromOptions(profile string, options webCommandOptions, menuData web.MenuDataLoader, mutator web.SessionMutator) (*web.Server, error) {
 	resolvedToken, err := resolveWebToken(options.token, options.tokenFile)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w; %s", err, webTokenFileContract.guidance("token-file"))
 	}
 
 	// Report #1: refuse an unauthenticated non-loopback bind before the TUI
@@ -198,6 +200,10 @@ func buildWebServerFromOptions(profile string, options webCommandOptions, menuDa
 // mistyped path (a log, a core dump, /dev/zero) from being read into memory
 // and silently installed as the credential.
 const maxWebTokenFileSize = 4096
+
+var webTokenFileContract = flagContract{"FILE",
+	fmt.Sprintf("a private regular file (e.g. mode 0600) containing one non-blank token without internal whitespace, at most %d bytes", maxWebTokenFileSize),
+	"~/.config/agent-deck/web-token"}
 
 // resolveWebToken folds --token and --token-file into the single bearer token
 // the server authorizes against. Every failure path returns an error rather

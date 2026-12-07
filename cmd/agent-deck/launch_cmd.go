@@ -74,8 +74,8 @@ func handleLaunch(profile string, args []string) {
 	quietShort := fs.Bool("q", false, "Minimal output (short)")
 
 	// Worktree flags
-	worktreeBranch := fs.String("w", "", "Create session in git worktree for branch")
-	worktreeBranchLong := fs.String("worktree", "", "Create session in git worktree for branch")
+	worktreeBranch := fs.String("w", "", "Create a session in a worktree (valid branch, e.g. -w feature/task)")
+	worktreeBranchLong := fs.String("worktree", "", "Create a session in a worktree; "+worktreeBranchContract.guidance("worktree"))
 	newBranch := fs.Bool("b", false, "Create new branch (use with --worktree)")
 	newBranchLong := fs.Bool("new-branch", false, "Create new branch")
 	worktreeLocation := fs.String("location", "", "Worktree location: sibling, subdirectory, or custom path")
@@ -111,7 +111,7 @@ func handleLaunch(profile string, args []string) {
 	// Instance.ExtraArgs which buildClaudeExtraFlags shellescapes and appends.
 	// Persisted plaintext in state.db — do NOT pass secrets like API keys.
 	var extraArgFlags []string
-	fs.Func("extra-arg", "Extra claude CLI token (can specify multiple times); requires -c claude; persisted plaintext — no secrets", func(s string) error {
+	fs.Func("extra-arg", claudeExtraArgHelp, func(s string) error {
 		if err := session.ValidateClaudeExtraArgToken(s); err != nil {
 			return err
 		}
@@ -120,7 +120,7 @@ func handleLaunch(profile string, args []string) {
 	})
 
 	// Resume session flag
-	resumeSession := fs.String("resume-session", "", "Claude session ID to resume")
+	resumeSession := fs.String("resume-session", "", "Claude session ID to resume; "+claudeResumeContract.guidance("resume-session"))
 	modelID := fs.String("model", "", "Model ID/version to use for this session (claude, codex, gemini, opencode, kiro, omp)")
 
 	// Socket isolation (v1.7.50+, issue #687). Same semantics as
@@ -129,7 +129,8 @@ func handleLaunch(profile string, args []string) {
 	tmuxSocket := fs.String("tmux-socket", "", "tmux -L socket name for this session (overrides [tmux].socket_name)")
 
 	// Issue #1143: auto-stop dormant child sessions.
-	idleTimeout := fs.String("idle-timeout", "", "Auto-stop session after this duration of no tmux output (Go duration: 30m, 1h, 24h). 0 or unset = disabled")
+	idleTimeoutContract := durationContract("a non-negative Go duration with units (0 disables)", "30m")
+	idleTimeout := fs.String("idle-timeout", "", "Auto-stop session after this duration of no tmux output; "+idleTimeoutContract.guidance("idle-timeout"))
 
 	fs.Usage = func() {
 		fmt.Println("Usage: agent-deck launch [path] [options]")
@@ -244,7 +245,7 @@ func handleLaunch(profile string, args []string) {
 	if *resumeSession != "" {
 		tool := firstNonEmpty(sessionCommandTool, detectTool(sessionCommandInput))
 		if tool != "claude" {
-			out.Error("--resume-session only works with Claude sessions (-c claude)", ErrCodeInvalidOperation)
+			out.Error("--resume-session only works with Claude sessions (-c claude); "+claudeResumeContract.guidance("resume-session"), ErrCodeInvalidOperation)
 			os.Exit(1)
 		}
 		// #1815 (Codex review on #1830): the value below is passed to
@@ -255,8 +256,7 @@ func handleLaunch(profile string, args []string) {
 		// conversation id, so refuse anything that is not a bare UUID
 		// rather than vouching for it or silently continuing unverified.
 		if !session.IsBareClaudeSessionUUID(*resumeSession) {
-			out.Error("--resume-session must be a bare Claude conversation UUID "+
-				"(8-4-4-4-12 lowercase hex, e.g. 91fd7978-1a2b-3c4d-5e6f-7a8b9c0d1e2f)", ErrCodeInvalidOperation)
+			out.Error(claudeResumeContract.invalid("resume-session").Error(), ErrCodeInvalidOperation)
 			os.Exit(1)
 		}
 	}
@@ -277,7 +277,7 @@ func handleLaunch(profile string, args []string) {
 		wtBranch = wtSettings.ApplyBranchPrefix(wtBranch)
 
 		if err := git.ValidateBranchName(wtBranch); err != nil {
-			out.Error(fmt.Sprintf("invalid branch name: %v", err), ErrCodeInvalidOperation)
+			out.Error(fmt.Sprintf("invalid branch name: %v; %s", err, worktreeBranchContract.guidance("worktree")), ErrCodeInvalidOperation)
 			os.Exit(1)
 		}
 
@@ -530,7 +530,7 @@ func handleLaunch(profile string, args []string) {
 	// Issue #1143: --idle-timeout 30m → 1800s on the Instance, picked up by
 	// the central watcher on its next tick.
 	if idleSecs, err := session.ParseIdleTimeoutFlag(strings.TrimSpace(*idleTimeout)); err != nil {
-		out.Error(err.Error(), ErrCodeInvalidOperation)
+		out.Error(fmt.Sprintf("%v; %s", err, idleTimeoutContract.guidance("idle-timeout")), ErrCodeInvalidOperation)
 		os.Exit(1)
 	} else {
 		newInstance.IdleTimeoutSecs = idleSecs
