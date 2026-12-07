@@ -28,7 +28,7 @@ func TestPeerCodexThreadIdentity(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, op := range []string{"read", "mcp"} {
-		if err := runPeerCommand(context.Background(), profile, []string{op}, io.NopCloser(strings.NewReader("")), io.Discard); err != nil {
+		if err := runPeerCommand(context.Background(), profile, []string{op}, io.NopCloser(strings.NewReader("")), io.Discard, io.Discard); err != nil {
 			t.Fatalf("%s: %v", op, err)
 		}
 	}
@@ -55,7 +55,7 @@ func TestPeerCodexThreadIdentity(t *testing.T) {
 		t.Setenv("AGENTDECK_INSTANCE_ID", row.ID)
 		for _, native := range []string{thread, ""} {
 			t.Setenv("CODEX_THREAD_ID", native)
-			if err := runPeerCommand(context.Background(), profile, []string{"read"}, io.NopCloser(strings.NewReader("")), io.Discard); err != nil {
+			if err := runPeerCommand(context.Background(), profile, []string{"read"}, io.NopCloser(strings.NewReader("")), io.Discard, io.Discard); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -79,7 +79,7 @@ func TestPeerCodexThreadIdentity(t *testing.T) {
 	t.Run("other harness with inherited Codex environment", func(t *testing.T) {
 		t.Setenv("AGENTDECK_INSTANCE_ID", otherTool.ID)
 		t.Setenv("CODEX_THREAD_ID", "different-native-thread")
-		if err := runPeerCommand(context.Background(), "untrusted-bindings", []string{"read"}, io.NopCloser(strings.NewReader("")), io.Discard); err != nil {
+		if err := runPeerCommand(context.Background(), "untrusted-bindings", []string{"read"}, io.NopCloser(strings.NewReader("")), io.Discard, io.Discard); err != nil {
 			t.Fatal(err)
 		}
 	})

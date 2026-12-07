@@ -193,11 +193,10 @@ type hubServiceFlagPointers struct {
 }
 
 func newHubServiceFlagSet(name string) *flag.FlagSet {
-	fs := flag.NewFlagSet(name, flag.ContinueOnError)
-	fs.SetOutput(io.Discard)
+	fs := newHubCLIFlagSet(name)
 	fs.Usage = func() {
 		fmt.Fprintf(os.Stderr, "Usage: agent-deck hub service %s [--user|--system] [options]\n", strings.TrimPrefix(name, "hub service "))
-		fs.PrintDefaults()
+		printHubFlagDefaults(fs)
 	}
 	return fs
 }

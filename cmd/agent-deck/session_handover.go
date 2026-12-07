@@ -4,6 +4,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -121,7 +122,15 @@ func handoverSession(profile string, opts handoverSessionOptions, deps handoverS
 func handleSessionHandover(profile string, args []string) {
 	fs := flag.NewFlagSet("session handover", flag.ExitOnError)
 	fs.SetOutput(os.Stdout)
-	to := fs.String("to", "", "Target tool: claude, codex, opencode, kiro, or omp")
+	targets := session.SupportedHandoverTargets()
+	names := make([]string, len(targets))
+	for i, target := range targets {
+		names[i] = string(target)
+	}
+	toContract := flagContract{"TOOL", "one of " + strings.Join(names, ", "), "codex"}
+	to := checkedStringCLIFlag(fs, "to", "", "Target tool", toContract, func(value string) bool {
+		return slices.Contains(names, strings.ToLower(strings.TrimSpace(value)))
+	})
 	title := fs.String("title", "", "Title for the new session")
 	titleShort := fs.String("t", "", "Title for the new session (short)")
 	group := fs.String("group", "", "Group path for the new session")
@@ -136,7 +145,7 @@ func handleSessionHandover(profile string, args []string) {
 	quietShort := fs.Bool("q", false, "Minimal output (short)")
 
 	fs.Usage = func() {
-		fmt.Println("Usage: agent-deck session handover <source-session> --to <claude|codex|opencode|kiro|omp> [options]")
+		fmt.Println("Usage: agent-deck session handover <source-session> --to TOOL [options]")
 		fmt.Println()
 		fmt.Println("Create a new target-tool session with a deterministic handover packet.")
 		fmt.Println()
@@ -154,7 +163,11 @@ func handleSessionHandover(profile string, args []string) {
 
 	out := NewCLIOutput(*jsonOutput, *quiet || *quietShort)
 	if fs.NArg() != 1 {
-		out.Error("usage: agent-deck session handover <source-session> --to <claude|codex|opencode|kiro|omp>", ErrCodeInvalidOperation)
+		out.Error("usage: agent-deck session handover <source-session> --to TOOL; "+toContract.guidance("to"), ErrCodeInvalidOperation)
+		os.Exit(1)
+	}
+	if *to == "" {
+		out.Error(toContract.invalid("to").Error(), ErrCodeInvalidOperation)
 		os.Exit(1)
 	}
 	if *start && *noStart {

@@ -90,3 +90,18 @@ func TestResolveMessageInput(t *testing.T) {
 		}
 	})
 }
+
+func TestResolveMessageInputLimitsPeerStream(t *testing.T) {
+	stream := strings.NewReader("too long to enqueue")
+	if _, err := resolveMessageInputLimited("", "-", stream, 4); err == nil || stream.Len() == 0 {
+		t.Fatalf("oversized input was not rejected before EOF; remaining=%d, error=%v", stream.Len(), err)
+	}
+	if _, err := resolveMessageInputLimited("", "-", strings.NewReader("task!"), 4); err == nil {
+		t.Fatal("the allowance for CRLF accepted an oversized body")
+	}
+
+	got, err := resolveMessageInputLimited("", "-", strings.NewReader("task\r\n"), 4)
+	if err != nil || got != "task" {
+		t.Fatalf("message at the size limit: got %q, err=%v", got, err)
+	}
+}

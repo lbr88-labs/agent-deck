@@ -100,10 +100,12 @@ func openProducerMailbox(profile, producer string) (*peerService, error) {
 		return nil, errors.New("system notifications require a caller outside a managed session")
 	}
 	if !validProducer(producer) {
-		return nil, errors.New("--producer must be operator, heartbeat, watchdog, goal-manager, or completion-wake")
+		return nil, peerProducerContract.invalid("producer")
 	}
 	return openPeerMailbox(profile, "system:"+producer)
 }
+
+const peerProducerNames = "operator, heartbeat, watchdog, goal-manager, or completion-wake"
 
 func validProducer(name string) bool {
 	switch name {
@@ -190,9 +192,17 @@ func (s *peerService) resolveNotificationRecipient(ref string) (string, error) {
 
 func (s *peerService) Close() error { return errors.Join(s.store.Close(), s.sessions.Close()) }
 
-const peerUsage = `Usage: agent-deck [-p PROFILE] message <command> [flags]
+var (
+	peerAckContract      = durationContract(fmt.Sprintf("a Go duration with units, 0-%s (larger values are clamped)", peermsg.MaxWait), "20s")
+	peerTimeoutContract  = durationContract(fmt.Sprintf("a Go duration with units, 0-%s", peermsg.MaxWait), "10s")
+	peerAfterContract    = intContract("a non-negative integer sequence number", "42")
+	peerLimitContract    = intContract(fmt.Sprintf("an integer from 0 to %d (0 means the default, %d)", peermsg.MaxLimit, peermsg.DefaultLimit), "50")
+	peerProducerContract = flagContract{"NAME", peerProducerNames, "heartbeat"}
+)
 
-  send [--id ID] [--reply-to ID] [--wait-for-ack 20s] RECIPIENT_ID BODY   Enqueue a message
+var peerUsage = fmt.Sprintf(`Usage: agent-deck [-p PROFILE] message <command> [flags]
+
+  send [--id ID] [--reply-to ID] [--wait-for-ack DURATION (0-%s)] RECIPIENT_ID BODY   Enqueue a message
   notify --producer NAME [--id ID] RECIPIENT BODY   Enqueue a system notification
   read [--after SEQUENCE] [--limit N]               List your pending messages
   ack MESSAGE_ID                                    Acknowledge receipt
@@ -200,7 +210,14 @@ const peerUsage = `Usage: agent-deck [-p PROFILE] message <command> [flags]
   wait --response-to ID [--after SEQUENCE] [--limit N] [--reply-only] [--producer NAME] [--timeout 10s]              Wait for an ack or reply
   mcp                                               Serve MCP over stdio
 
-System producers (operator, heartbeat, watchdog, goal-manager, completion-wake) run outside managed sessions.
+Constrained flags:
+  --wait-for-ack: %s
+  --timeout: %s
+  --after: %s
+  --limit: %s
+  --producer: %s
+
+System producers run outside managed sessions.
 Use a full recipient ID or an unambiguous session reference with notify.
 Use --json with notify, send, read, ack, or wait. Read is repeatable until ack.
 Use the full recipient session ID. A stable --id makes a send retry idempotent.
@@ -213,26 +230,26 @@ Run inside the sending or receiving Agent Deck session. Examples:
   agent-deck message send --reply-to "$MESSAGE_ID" "$SENDER_ID" 'Reviewed'
   agent-deck message ack "$MESSAGE_ID"
   agent-deck message wait --response-to "$MESSAGE_ID" --timeout 20s --json
-`
+`, peermsg.MaxWait, peerAckContract.guidance("wait-for-ack"), peerTimeoutContract.guidance("timeout"),
+	peerAfterContract.guidance("after"), peerLimitContract.guidance("limit"), peerProducerContract.guidance("producer"))
 
 func handlePeerMessage(profile string, args []string) {
-	if err := runPeerCommand(context.Background(), profile, args, os.Stdin, os.Stdout); err != nil {
+	if err := runPeerCommand(context.Background(), profile, args, os.Stdin, os.Stdout, os.Stderr); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
 }
 
-func runPeerCommand(ctx context.Context, profile string, args []string, in io.ReadCloser, out io.Writer) error {
+func runPeerCommand(ctx context.Context, profile string, args []string, in io.ReadCloser, out, errOut io.Writer) error {
 	if len(args) == 0 || args[0] == "help" || args[0] == "--help" || args[0] == "-h" {
 		_, err := io.WriteString(out, peerUsage)
 		return err
 	}
 	op := args[0]
 	fs := flag.NewFlagSet("message "+op, flag.ContinueOnError)
-	fs.SetOutput(out)
-	fs.Usage = func() { fmt.Fprint(out, peerUsage) }
+	fs.SetOutput(io.Discard)
 	var asJSON, replyOnly bool
-	var id, replyTo, responseTo, producer string
+	var id, replyTo, responseTo, producer, ackInput string
 	var after int64
 	var limit int
 	var timeout, waitForAck time.Duration
@@ -242,18 +259,28 @@ func runPeerCommand(ctx context.Context, profile string, args []string, in io.Re
 	switch op {
 	case "notify":
 		fs.StringVar(&producer, "producer", "", "system producer name")
+		describeCLIFlag(fs, "producer", peerProducerContract, func() bool { return validProducer(producer) })
 		fs.StringVar(&id, "id", "", "stable message ID")
 	case "send":
-		fs.DurationVar(&waitForAck, "wait-for-ack", 0, "require recipient acknowledgment within this duration")
+		fs.StringVar(&ackInput, "wait-for-ack", "", "require recipient acknowledgment within this duration")
+		describeCLIFlag(fs, "wait-for-ack", peerAckContract, func() bool {
+			parsed, err := time.ParseDuration(ackInput)
+			waitForAck = parsed
+			return err == nil && parsed >= 0
+		})
 		fs.StringVar(&id, "id", "", "stable message ID")
 		fs.StringVar(&replyTo, "reply-to", "", "original message ID")
 	case "wait", "read":
 		fs.Int64Var(&after, "after", 0, "exclusive sequence cursor")
 		fs.IntVar(&limit, "limit", 0, "page size")
+		describeCLIFlag(fs, "after", peerAfterContract, func() bool { return after >= 0 })
+		describeCLIFlag(fs, "limit", peerLimitContract, func() bool { return limit >= 0 && limit <= peermsg.MaxLimit })
 		if op == "wait" {
 			fs.DurationVar(&timeout, "timeout", 10*time.Second, "maximum wait")
+			describeCLIFlag(fs, "timeout", peerTimeoutContract, func() bool { return timeout >= 0 && timeout <= peermsg.MaxWait })
 			fs.BoolVar(&replyOnly, "reply-only", false, "wait for a reply after acknowledgment")
 			fs.StringVar(&producer, "producer", "", "system producer name")
+			describeCLIFlag(fs, "producer", peerProducerContract, func() bool { return producer == "" || validProducer(producer) })
 			fs.StringVar(&responseTo, "response-to", "", "sent message ID")
 		}
 	case "ack", "mcp":
@@ -269,7 +296,17 @@ func runPeerCommand(ctx context.Context, profile string, args []string, in io.Re
 	}
 	if err := fs.Parse(normalizeArgs(fs, raw)); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
-			return nil
+			_, err = io.WriteString(out, peerUsage)
+			return err
+		}
+		if name, ok := strings.CutPrefix(err.Error(), "flag needs an argument: -"); ok {
+			// The standard flag parser does not call Value.Set for a
+			// missing argument, so add the registered guidance here.
+			if f := fs.Lookup(name); f != nil {
+				if value, ok := f.Value.(contractFlagValue); ok {
+					return fmt.Errorf("%w; %s", err, value.contract.invalid(name))
+				}
+			}
 		}
 		return err
 	}
@@ -278,10 +315,14 @@ func runPeerCommand(ctx context.Context, profile string, args []string, in io.Re
 	if len(positional) != want {
 		return fmt.Errorf("message %s expects %d positional arguments (see message --help)", op, want)
 	}
+	if waitForAck > peermsg.MaxWait {
+		fmt.Fprintf(errOut, "Warning: --wait-for-ack %q exceeds %s; clamping to %s.\n", ackInput, peermsg.MaxWait, peermsg.MaxWait)
+		waitForAck = peermsg.MaxWait
+	}
 	var svc *peerService
 	var err error
 	if op == "wait" && responseTo == "" && (replyOnly || producer != "") {
-		return errors.New("--reply-only and --producer require --response-to")
+		return errors.New("--reply-only and --producer require --response-to (example: --response-to \"$MESSAGE_ID\" --reply-only)")
 	}
 	if op == "notify" || producer != "" {
 		svc, err = openProducerMailbox(profile, producer)

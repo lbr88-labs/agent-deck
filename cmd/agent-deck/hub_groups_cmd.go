@@ -72,14 +72,13 @@ func handleHubGroupsList(profile string, args []string) error {
 	if len(args) > 0 && (args[0] == "list" || args[0] == "ls") {
 		args = args[1:]
 	}
-	fs := flag.NewFlagSet("hub groups list", flag.ContinueOnError)
-	fs.SetOutput(io.Discard)
+	fs := newHubCLIFlagSet("hub groups list")
 	jsonOutput := fs.Bool("json", false, "Output as JSON")
-	connectTimeout := fs.Duration("connect-timeout", 10*time.Second, "Time to connect to the hub")
-	resolveTimeout := fs.Duration("timeout", 5*time.Second, "Time to wait for hub snapshots")
+	connectTimeout := durationCLIFlag(fs, "connect-timeout", 10*time.Second, "Time to connect to the hub")
+	resolveTimeout := durationCLIFlag(fs, "timeout", 5*time.Second, "Time to wait for hub snapshots")
 	fs.Usage = func() {
 		fmt.Fprintln(os.Stderr, "Usage: agent-deck hub groups [list] [node-id-or-name] [--json]")
-		fs.PrintDefaults()
+		printHubFlagDefaults(fs)
 	}
 	if err := fs.Parse(normalizeArgs(fs, args)); err != nil {
 		if err == flag.ErrHelp {
@@ -94,17 +93,16 @@ func handleHubGroupsList(profile string, args []string) error {
 }
 
 func handleHubGroupsCreate(profile string, args []string) error {
-	fs := flag.NewFlagSet("hub groups create", flag.ContinueOnError)
-	fs.SetOutput(io.Discard)
+	fs := newHubCLIFlagSet("hub groups create")
 	parent := fs.String("parent", "", "Create as subgroup under this remote group path")
 	defaultPath := fs.String("default-path", "", "Default working directory for new sessions in this remote group")
-	maxConcurrent := fs.Int("max-concurrent", -1, "Cap simultaneous running sessions in this remote group (0=unlimited, 1=serial, N=cap)")
+	maxConcurrent := nonnegativeIntCLIFlag(fs, "max-concurrent", -1, "Cap simultaneous running sessions in this remote group (0=unlimited, 1=serial, N=cap)", "2")
 	jsonOutput := fs.Bool("json", false, "Output as JSON")
-	connectTimeout := fs.Duration("connect-timeout", 10*time.Second, "Time to connect to the hub")
-	resolveTimeout := fs.Duration("timeout", 5*time.Second, "Time to wait for hub snapshots")
+	connectTimeout := durationCLIFlag(fs, "connect-timeout", 10*time.Second, "Time to connect to the hub")
+	resolveTimeout := durationCLIFlag(fs, "timeout", 5*time.Second, "Time to wait for hub snapshots")
 	fs.Usage = func() {
 		fmt.Fprintln(os.Stderr, "Usage: agent-deck hub groups create <node-id-or-name> <name> [--parent group] [--default-path path] [--max-concurrent N]")
-		fs.PrintDefaults()
+		printHubFlagDefaults(fs)
 	}
 	args = reorderGroupArgs(args)
 	if err := fs.Parse(normalizeArgs(fs, args)); err != nil {
@@ -131,14 +129,13 @@ func handleHubGroupsCreate(profile string, args []string) error {
 }
 
 func handleHubGroupsRename(profile string, args []string) error {
-	fs := flag.NewFlagSet("hub groups rename", flag.ContinueOnError)
-	fs.SetOutput(io.Discard)
+	fs := newHubCLIFlagSet("hub groups rename")
 	jsonOutput := fs.Bool("json", false, "Output as JSON")
-	connectTimeout := fs.Duration("connect-timeout", 10*time.Second, "Time to connect to the hub")
-	resolveTimeout := fs.Duration("timeout", 5*time.Second, "Time to wait for hub snapshots")
+	connectTimeout := durationCLIFlag(fs, "connect-timeout", 10*time.Second, "Time to connect to the hub")
+	resolveTimeout := durationCLIFlag(fs, "timeout", 5*time.Second, "Time to wait for hub snapshots")
 	fs.Usage = func() {
 		fmt.Fprintln(os.Stderr, "Usage: agent-deck hub groups rename <node-id-or-name> <group-path> <new-name>")
-		fs.PrintDefaults()
+		printHubFlagDefaults(fs)
 	}
 	if err := fs.Parse(normalizeArgs(fs, args)); err != nil {
 		if err == flag.ErrHelp {
@@ -158,17 +155,16 @@ func handleHubGroupsRename(profile string, args []string) error {
 }
 
 func handleHubGroupsUpdate(profile string, args []string) error {
-	fs := flag.NewFlagSet("hub groups update", flag.ContinueOnError)
-	fs.SetOutput(io.Discard)
+	fs := newHubCLIFlagSet("hub groups update")
 	defaultPath := fs.String("default-path", "", "Default working directory for new sessions in this remote group")
 	clearDefaultPath := fs.Bool("clear-default-path", false, "Clear remote group default working directory")
-	maxConcurrent := fs.Int("max-concurrent", -1, "Cap simultaneous running sessions in this remote group (0=unlimited, 1=serial, N=cap)")
+	maxConcurrent := nonnegativeIntCLIFlag(fs, "max-concurrent", -1, "Cap simultaneous running sessions in this remote group (0=unlimited, 1=serial, N=cap)", "2")
 	jsonOutput := fs.Bool("json", false, "Output as JSON")
-	connectTimeout := fs.Duration("connect-timeout", 10*time.Second, "Time to connect to the hub")
-	resolveTimeout := fs.Duration("timeout", 5*time.Second, "Time to wait for hub snapshots")
+	connectTimeout := durationCLIFlag(fs, "connect-timeout", 10*time.Second, "Time to connect to the hub")
+	resolveTimeout := durationCLIFlag(fs, "timeout", 5*time.Second, "Time to wait for hub snapshots")
 	fs.Usage = func() {
 		fmt.Fprintln(os.Stderr, "Usage: agent-deck hub groups update <node-id-or-name> <group-path> [--default-path path|--clear-default-path|--max-concurrent N]")
-		fs.PrintDefaults()
+		printHubFlagDefaults(fs)
 	}
 	if err := fs.Parse(normalizeArgs(fs, args)); err != nil {
 		if err == flag.ErrHelp {
@@ -200,15 +196,14 @@ func handleHubGroupsUpdate(profile string, args []string) error {
 }
 
 func handleHubGroupsDelete(profile string, args []string) error {
-	fs := flag.NewFlagSet("hub groups delete", flag.ContinueOnError)
-	fs.SetOutput(io.Discard)
+	fs := newHubCLIFlagSet("hub groups delete")
 	force := fs.Bool("force", false, "Move sessions to the remote default group and delete")
 	jsonOutput := fs.Bool("json", false, "Output as JSON")
-	connectTimeout := fs.Duration("connect-timeout", 10*time.Second, "Time to connect to the hub")
-	resolveTimeout := fs.Duration("timeout", 5*time.Second, "Time to wait for hub snapshots")
+	connectTimeout := durationCLIFlag(fs, "connect-timeout", 10*time.Second, "Time to connect to the hub")
+	resolveTimeout := durationCLIFlag(fs, "timeout", 5*time.Second, "Time to wait for hub snapshots")
 	fs.Usage = func() {
 		fmt.Fprintln(os.Stderr, "Usage: agent-deck hub groups delete <node-id-or-name> <group-path> [--force]")
-		fs.PrintDefaults()
+		printHubFlagDefaults(fs)
 	}
 	if err := fs.Parse(normalizeArgs(fs, args)); err != nil {
 		if err == flag.ErrHelp {
@@ -228,14 +223,13 @@ func handleHubGroupsDelete(profile string, args []string) error {
 }
 
 func handleHubGroupsChange(profile string, args []string) error {
-	fs := flag.NewFlagSet("hub groups change", flag.ContinueOnError)
-	fs.SetOutput(io.Discard)
+	fs := newHubCLIFlagSet("hub groups change")
 	jsonOutput := fs.Bool("json", false, "Output as JSON")
-	connectTimeout := fs.Duration("connect-timeout", 10*time.Second, "Time to connect to the hub")
-	resolveTimeout := fs.Duration("timeout", 5*time.Second, "Time to wait for hub snapshots")
+	connectTimeout := durationCLIFlag(fs, "connect-timeout", 10*time.Second, "Time to connect to the hub")
+	resolveTimeout := durationCLIFlag(fs, "timeout", 5*time.Second, "Time to wait for hub snapshots")
 	fs.Usage = func() {
 		fmt.Fprintln(os.Stderr, "Usage: agent-deck hub groups change <node-id-or-name> <group-path> [dest-parent-path]")
-		fs.PrintDefaults()
+		printHubFlagDefaults(fs)
 	}
 	if err := fs.Parse(normalizeArgs(fs, args)); err != nil {
 		if err == flag.ErrHelp {
@@ -259,17 +253,16 @@ func handleHubGroupsChange(profile string, args []string) error {
 }
 
 func handleHubGroupsReorder(profile string, args []string) error {
-	fs := flag.NewFlagSet("hub groups reorder", flag.ContinueOnError)
-	fs.SetOutput(io.Discard)
+	fs := newHubCLIFlagSet("hub groups reorder")
 	up := fs.Bool("up", false, "Move the remote group up among siblings")
 	down := fs.Bool("down", false, "Move the remote group down among siblings")
-	position := fs.Int("position", -1, "Move the remote group to a zero-based sibling position")
+	position := nonnegativeIntCLIFlag(fs, "position", -1, "Move the remote group to a zero-based sibling position", "0")
 	jsonOutput := fs.Bool("json", false, "Output as JSON")
-	connectTimeout := fs.Duration("connect-timeout", 10*time.Second, "Time to connect to the hub")
-	resolveTimeout := fs.Duration("timeout", 5*time.Second, "Time to wait for hub snapshots")
+	connectTimeout := durationCLIFlag(fs, "connect-timeout", 10*time.Second, "Time to connect to the hub")
+	resolveTimeout := durationCLIFlag(fs, "timeout", 5*time.Second, "Time to wait for hub snapshots")
 	fs.Usage = func() {
 		fmt.Fprintln(os.Stderr, "Usage: agent-deck hub groups reorder <node-id-or-name> <group-path> [--up|--down|--position N]")
-		fs.PrintDefaults()
+		printHubFlagDefaults(fs)
 	}
 	if err := fs.Parse(normalizeArgs(fs, args)); err != nil {
 		if err == flag.ErrHelp {

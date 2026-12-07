@@ -31,18 +31,20 @@ type agentContextHookPayload struct {
 
 func handleAgentContext(args []string) {
 	fs := flag.NewFlagSet("agent-context", flag.ContinueOnError)
-	fs.SetOutput(io.Discard)
-	format := fs.String("format", "plain", "Output format: plain or hook-json")
+	format := fs.String("format", "plain", "Output format")
+	formatContract := flagContract{"FORMAT", "plain, hook-json (alias codex-json), additional-context-json, or context-json", "hook-json"}
+	describeCLIFlag(fs, "format", formatContract, func() bool {
+		return validAgentContextFormat(*format)
+	})
 	event := fs.String("event", "", "Hook event name for formats that require one")
 	fs.Usage = func() {
-		fmt.Fprintln(os.Stderr, "Usage: agent-deck agent-context [--format plain|hook-json] [--event HookEventName]")
+		fmt.Fprintln(os.Stderr, "Usage: agent-deck agent-context [--format FORMAT] [--event HookEventName]")
 		fs.PrintDefaults()
 	}
 	if err := fs.Parse(normalizeArgs(fs, args)); err != nil {
 		if err == flag.ErrHelp {
 			return
 		}
-		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 		os.Exit(1)
 	}
 	if fs.NArg() != 0 {
@@ -152,6 +154,15 @@ func encodeAgentContext(format, event, text string) (string, error) {
 		return string(out), nil
 	default:
 		return "", fmt.Errorf("unsupported agent-context format %q", format)
+	}
+}
+
+func validAgentContextFormat(format string) bool {
+	switch strings.TrimSpace(format) {
+	case "", "plain", "hook-json", "codex-json", "additional-context-json", "context-json":
+		return true
+	default:
+		return false
 	}
 }
 

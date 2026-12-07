@@ -1423,8 +1423,8 @@ func handleAdd(profile string, args []string) {
 	attach := fs.Bool("attach", false, "Start and attach to the session immediately after creating it (requires an interactive terminal; not supported with --ssh)")
 
 	// Worktree flags
-	worktreeBranch := fs.String("w", "", "Create session in git worktree for branch (not supported with --ssh)")
-	worktreeBranchLong := fs.String("worktree", "", "Create session in git worktree for branch (not supported with --ssh)")
+	worktreeBranch := fs.String("w", "", "Create a session in a worktree (valid branch, e.g. -w feature/task; not supported with --ssh)")
+	worktreeBranchLong := fs.String("worktree", "", "Create a session in a worktree (not supported with --ssh); "+worktreeBranchContract.guidance("worktree"))
 	newBranch := fs.Bool("b", false, "Create new branch (use with --worktree; not supported with --ssh)")
 	newBranchLong := fs.Bool("new-branch", false, "Create new branch")
 	worktreeLocation := fs.String("location", "", "Worktree location: sibling, subdirectory, or custom path")
@@ -1462,7 +1462,7 @@ func handleAdd(profile string, args []string) {
 	// appended verbatim to every claude Start/Restart/Fork command via
 	// buildClaudeExtraFlags.
 	var extraArgFlags []string
-	fs.Func("extra-arg", "Extra claude CLI token (can specify multiple times); requires -c claude; persisted plaintext — no secrets", func(s string) error {
+	fs.Func("extra-arg", claudeExtraArgHelp, func(s string) error {
 		if err := session.ValidateClaudeExtraArgToken(s); err != nil {
 			return err
 		}
@@ -1479,7 +1479,7 @@ func handleAdd(profile string, args []string) {
 	sshRemotePath := fs.String("remote-path", "", "Remote working directory (used with --ssh)")
 
 	// Resume session flag
-	resumeSession := fs.String("resume-session", "", "Claude session ID to resume (skips new session creation)")
+	resumeSession := fs.String("resume-session", "", "Claude session ID to resume (skips new session creation); "+claudeResumeContract.guidance("resume-session"))
 	modelID := fs.String("model", "", "Model ID/version to use for this session (claude, codex, gemini, opencode, kiro, omp)")
 	preset := registerOmpPresetFlag(fs)
 	yoloMode := fs.Bool("yolo", false, "Enable YOLO mode for Gemini or Codex sessions")
@@ -1599,7 +1599,7 @@ func handleAdd(profile string, args []string) {
 	if *resumeSession != "" {
 		tool := firstNonEmpty(sessionCommandTool, detectTool(sessionCommandInput))
 		if tool != "claude" {
-			fmt.Println("Error: --resume-session only works with Claude sessions (-c claude)")
+			fmt.Printf("Error: --resume-session only works with Claude sessions (-c claude); %s\n", claudeResumeContract.guidance("resume-session"))
 			os.Exit(1)
 		}
 		// #1815 (Codex review on #1830): the value below is passed to
@@ -1610,8 +1610,7 @@ func handleAdd(profile string, args []string) {
 		// conversation id, so refuse anything that is not a bare UUID
 		// rather than vouching for it or silently continuing unverified.
 		if !session.IsBareClaudeSessionUUID(*resumeSession) {
-			fmt.Println("Error: --resume-session must be a bare Claude conversation UUID " +
-				"(8-4-4-4-12 lowercase hex, e.g. 91fd7978-1a2b-3c4d-5e6f-7a8b9c0d1e2f)")
+			fmt.Printf("Error: %s\n", claudeResumeContract.invalid("resume-session"))
 			os.Exit(1)
 		}
 	}
@@ -1795,7 +1794,7 @@ func handleAdd(profile string, args []string) {
 
 		// Pre-validate branch name for better error messages
 		if err := git.ValidateBranchName(wtBranch); err != nil {
-			fmt.Fprintf(os.Stderr, "Error: invalid branch name: %v\n", err)
+			fmt.Fprintf(os.Stderr, "Error: invalid branch name: %v; %s\n", err, worktreeBranchContract.guidance("worktree"))
 			os.Exit(1)
 		}
 
@@ -2857,7 +2856,8 @@ func handleStatus(profile string, args []string) {
 	// hard suggest-only constraint — this flag branches out before any of the
 	// counting/printing logic below and never mutates a session.
 	stale := fs.Bool("stale", false, "Show read-only stale-session candidates (never stops or removes anything)")
-	staleThreshold := fs.String("threshold", defaultStaleThreshold.String(), "Staleness age threshold for --stale, e.g. 24h, 48h, 168h (Go duration syntax)")
+	staleThreshold := checkedDurationCLIFlag(fs, "threshold", defaultStaleThreshold, "Staleness age threshold for --stale",
+		durationContract("a non-negative Go duration with units", "48h"), func(d time.Duration) bool { return d >= 0 })
 
 	fs.Usage = func() {
 		fmt.Println("Usage: agent-deck status [options]")
@@ -2890,17 +2890,8 @@ func handleStatus(profile string, args []string) {
 		os.Exit(1)
 	}
 	if *stale {
-		threshold, err := time.ParseDuration(*staleThreshold)
-		if err != nil {
-			fmt.Printf("Error: invalid --threshold %q: %v\n", *staleThreshold, err)
-			os.Exit(1)
-		}
-		if threshold < 0 {
-			fmt.Printf("Error: --threshold must not be negative, got %q\n", *staleThreshold)
-			os.Exit(1)
-		}
 		ensureTmuxInPathOrExit()
-		runStatusStale(profile, threshold, *jsonOutput)
+		runStatusStale(profile, *staleThreshold, *jsonOutput)
 		return
 	}
 	ensureTmuxInPathOrExit()
@@ -3298,8 +3289,10 @@ func handleUpdate(args []string) {
 	assumeYes := fs.Bool("yes", false, "Install without an interactive confirmation (for headless/automation use)")
 	fs.BoolVar(assumeYes, "y", false, "Alias for --yes")
 	targetVersion := fs.String("version", "", "Install a specific released version (e.g. 1.7.3); may be a downgrade")
-	repoOverride := fs.String("repo", "", "GitHub repo to fetch releases from for this run (owner/repo)")
-	channelOverride := fs.String("channel", "", "Update channel for this run: release or branch")
+	repoContract := flagContract{"OWNER/REPO", "a GitHub owner/repo name", "asheshgoplani/agent-deck"}
+	repoOverride := fs.String("repo", "", "GitHub repo to fetch releases from for this run; "+repoContract.guidance("repo"))
+	channelContract := flagContract{"CHANNEL", "release or branch", "branch"}
+	channelOverride := fs.String("channel", "", "Update channel for this run; "+channelContract.guidance("channel"))
 	branchOverride := fs.String("branch", "", "Git branch to track when channel=branch")
 
 	fs.Usage = func() {
@@ -3326,7 +3319,7 @@ func handleUpdate(args []string) {
 	settings := session.GetUpdateSettings()
 	repo, err := resolveUpdateRepo(settings, *repoOverride)
 	if err != nil {
-		fmt.Printf("Error: %v\n", err)
+		fmt.Printf("Error: %v; %s\n", err, repoContract.guidance("repo"))
 		os.Exit(1)
 	}
 	if err := update.SetGitHubRepo(repo); err != nil {
@@ -3341,7 +3334,7 @@ func handleUpdate(args []string) {
 
 	channel, err := resolveUpdateChannel(settings, *channelOverride)
 	if err != nil {
-		fmt.Printf("Error: %v\n", err)
+		fmt.Printf("Error: %v; %s\n", err, channelContract.guidance("channel"))
 		os.Exit(1)
 	}
 	branch := resolveUpdateBranch(settings, *branchOverride)

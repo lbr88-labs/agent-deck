@@ -3,6 +3,7 @@ package main
 import (
 	"flag"
 	"fmt"
+	"math"
 	"os"
 	"strings"
 	"time"
@@ -68,15 +69,18 @@ type fleetDetectorFlags struct {
 }
 
 func registerFleetDetectorFlags(fs *flag.FlagSet) fleetDetectorFlags {
+	deadFraction := fs.Float64("dead-fraction", fleet.DefaultDeadFraction,
+		"Share of should-be-alive sessions that must be down for a mass-death verdict")
+	describeCLIFlag(fs, "dead-fraction", flagContract{"FRACTION", "a finite fraction, 0 < fraction <= 1 (non-positive values use the default)", "0.5"},
+		func() bool { return *deadFraction <= 1 && !math.IsInf(*deadFraction, 0) })
 	return fleetDetectorFlags{
 		group:       fs.String("group", "", "Only consider sessions in this group path (and its descendants)"),
 		includeIdle: fs.Bool("include-idle", false, "Also treat status=idle sessions as down (off by default: idle is also the status of a session that was never started)"),
-		confirmProbes: fs.Int("confirm-probes", fleet.DefaultConfirmProbes,
-			"Independent tmux probes that must agree a session is gone before it counts as down"),
-		confirmDelay: fs.Duration("confirm-delay", fleet.DefaultConfirmDelay, "Delay between confirming probes"),
-		minDead:      fs.Int("min-dead", fleet.DefaultMinDead, "Minimum down sessions for the shape to be reported as a mass death"),
-		deadFraction: fs.Float64("dead-fraction", fleet.DefaultDeadFraction,
-			"Share of should-be-alive sessions that must be down for a mass-death verdict"),
+		confirmProbes: integerCLIFlag(fs, "confirm-probes", fleet.DefaultConfirmProbes,
+			"Independent tmux probes that must agree a session is gone (values below 1 are treated as 1)"),
+		confirmDelay: durationCLIFlag(fs, "confirm-delay", fleet.DefaultConfirmDelay, "Delay between confirming probes (non-positive durations skip the delay)"),
+		minDead:      integerCLIFlag(fs, "min-dead", fleet.DefaultMinDead, "Minimum down sessions for a mass-death verdict (non-positive values use the default)"),
+		deadFraction: deadFraction,
 	}
 }
 
@@ -140,15 +144,17 @@ func handleFleetRecover(profile string, args []string) {
 	quietShort := fs.Bool("q", false, "Minimal output (short)")
 	yes := fs.Bool("yes", false, "Actually restart the down sessions (without this the command only prints the plan)")
 	dryRun := fs.Bool("dry-run", false, "Force plan-only mode even with --yes")
-	spacing := fs.Duration("spacing", fleet.DefaultSpacing, "Gap between consecutive boots (0 disables spacing — not recommended)")
+	spacing := durationCLIFlag(fs, "spacing", fleet.DefaultSpacing, "Gap between consecutive boots (0 disables spacing; negative durations use the default)")
 	jitter := fs.Float64("jitter", fleet.DefaultJitter, "Random +/- fraction applied to each gap (0 disables)")
-	limit := fs.Int("limit", 0, "Restart at most N sessions (0 = all)")
-	verifyTimeout := fs.Duration("verify-timeout", fleet.DefaultVerifyTimeout, "How long to wait for one session to prove it booted")
-	verifyPoll := fs.Duration("verify-poll", fleet.DefaultVerifyPoll, "Verification poll interval")
-	maxFailures := fs.Int("max-failures", fleet.DefaultMaxFailures, "Halt after this many consecutive failed restarts")
-	maxDeadBoots := fs.Int("max-dead-boots", fleet.DefaultMaxDeadBoots,
-		"Halt after this many consecutive sessions restart and then die immediately (pane gone; 0 disables)")
-	authHaltAfter := fs.Int("auth-halt-after", fleet.DefaultAuthHaltAfter, "Halt after this many sessions boot into an auth failure (0 disables the auth breaker)")
+	describeCLIFlag(fs, "jitter", flagContract{"FRACTION", "a finite fraction from 0 to 1 (larger values are clamped; negatives disable)", "0.25"},
+		func() bool { return !math.IsNaN(*jitter) && !math.IsInf(*jitter, 0) })
+	limit := integerCLIFlag(fs, "limit", 0, "Restart at most N sessions (non-positive values mean all)")
+	verifyTimeout := durationCLIFlag(fs, "verify-timeout", fleet.DefaultVerifyTimeout, "How long to wait for one session to prove it booted (non-positive durations use the default)")
+	verifyPoll := durationCLIFlag(fs, "verify-poll", fleet.DefaultVerifyPoll, "Verification poll interval (non-positive durations use the default)")
+	maxFailures := integerCLIFlag(fs, "max-failures", fleet.DefaultMaxFailures, "Halt after this many consecutive failed restarts (non-positive values use the default)")
+	maxDeadBoots := integerCLIFlag(fs, "max-dead-boots", fleet.DefaultMaxDeadBoots,
+		"Halt after this many sessions restart and then die immediately (non-positive values disable this breaker)")
+	authHaltAfter := integerCLIFlag(fs, "auth-halt-after", fleet.DefaultAuthHaltAfter, "Halt after this many sessions boot into an auth failure (non-positive values disable this breaker)")
 	det := registerFleetDetectorFlags(fs)
 
 	fs.Usage = func() {

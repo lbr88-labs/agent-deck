@@ -27,9 +27,12 @@ func waitFresh(since time.Time, r *session.ResponseOutput) bool {
 
 func runSessionWait(profile string, args []string) int {
 	fs := flag.NewFlagSet("session wait", flag.ContinueOnError)
-	timeout := fs.Duration("timeout", 2*time.Minute, "Maximum time to wait")
-	cursor := fs.String("cursor", "", "wait_cursor from session send --json (also detects a reply completed before wait starts)")
-	sinceText := fs.String("since", "", "Require response timestamp after this RFC3339 time")
+	timeoutContract := durationContract("a positive Go duration with units", "2m")
+	timeout := checkedDurationCLIFlag(fs, "timeout", 2*time.Minute, "Maximum time to wait", timeoutContract, nil)
+	cursorContract := flagContract{"TOKEN", "a wait_cursor from session send --json (SESSION_ID.RFC3339)", "a1b2c3d4-1234567890.2026-01-02T15:04:05Z"}
+	cursor := fs.String("cursor", "", "`TOKEN` Detect a reply completed before wait starts; "+cursorContract.guidance("cursor"))
+	sinceContract := flagContract{"RFC3339", "an RFC3339 timestamp", "2026-01-02T15:04:05Z"}
+	sinceText := fs.String("since", "", "`RFC3339` Require a response after this date and time; "+sinceContract.guidance("since"))
 	machine := fs.Bool("json", false, "Print one JSON result")
 	fs.Usage = func() {
 		fmt.Fprintln(fs.Output(), "Usage: agent-deck session wait <id|title> [--cursor TOKEN | --since RFC3339] [--timeout 2m] [--json]\nExample: agent-deck session wait my-project --cursor TOKEN --json\nWithout a cursor, use the last recorded dispatch, or wait for the next reply if none exists.\nExit codes: 0 completed, 1 error, 2 missing, 3 stopped, 4 timeout.")
@@ -58,8 +61,19 @@ func runSessionWait(profile string, args []string) int {
 		}
 		return code
 	}
-	if fs.NArg() != 1 || *timeout <= 0 || (*sinceText != "" && *cursor != "") {
-		return emit("invalid", "Specify one session, a positive timeout, and at most one cursor.", 1)
+	if *timeout <= 0 {
+		return emit("invalid", timeoutContract.invalid("timeout").Error(), 1)
+	}
+	if fs.NArg() != 1 || (*sinceText != "" && *cursor != "") {
+		return emit("invalid", "Specify one session and at most one of --since or --cursor.", 1)
+	}
+	var since time.Time
+	if *sinceText != "" {
+		parsed, err := time.Parse(time.RFC3339Nano, *sinceText)
+		if err != nil {
+			return emit("invalid", sinceContract.invalid("since").Error(), 1)
+		}
+		since = parsed
 	}
 	storage, peers, _, err := loadSessionData(profile)
 	if err != nil {
@@ -73,16 +87,19 @@ func runSessionWait(profile string, args []string) int {
 		}
 		return emit("error", msg, 1)
 	}
-	since := time.Now()
+	if *sinceText == "" {
+		since = time.Now()
+	}
 	if *cursor != "" {
 		value, ok := strings.CutPrefix(*cursor, inst.ID+".")
 		if !ok {
-			return emit("invalid", "Cursor belongs to a different session", 1)
+			return emit("invalid", "Cursor belongs to a different session; "+cursorContract.guidance("cursor"), 1)
 		}
 		since, err = time.Parse(time.RFC3339Nano, value)
-	} else if *sinceText != "" {
-		since, err = time.Parse(time.RFC3339Nano, *sinceText)
-	} else if db := storage.GetDB(); db != nil {
+		if err != nil {
+			return emit("invalid", cursorContract.invalid("cursor").Error(), 1)
+		}
+	} else if db := storage.GetDB(); *sinceText == "" && db != nil {
 		if value, e := db.GetMeta("session-wait-dispatch:" + inst.ID); e == nil && value != "" {
 			since, err = time.Parse(time.RFC3339Nano, value)
 		} else if ts, e := db.ReadLastSentAt(inst.ID); e == nil && ts > 0 {

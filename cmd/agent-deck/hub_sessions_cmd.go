@@ -135,14 +135,13 @@ func handleHubSessionsList(profile string, args []string) error {
 	if len(args) > 0 && (args[0] == "list" || args[0] == "ls") {
 		args = args[1:]
 	}
-	fs := flag.NewFlagSet("hub sessions list", flag.ContinueOnError)
-	fs.SetOutput(io.Discard)
+	fs := newHubCLIFlagSet("hub sessions list")
 	jsonOutput := fs.Bool("json", false, "Output sessions as JSON")
-	connectTimeout := fs.Duration("connect-timeout", 15*time.Second, "Maximum time to wait for the hub websocket connection")
-	resolveTimeout := fs.Duration("resolve-timeout", 2*time.Second, "Maximum time to wait for session snapshots")
+	connectTimeout := durationCLIFlag(fs, "connect-timeout", 15*time.Second, "Maximum time to wait for the hub websocket connection")
+	resolveTimeout := durationCLIFlag(fs, "resolve-timeout", 2*time.Second, "Maximum time to wait for session snapshots")
 	fs.Usage = func() {
 		fmt.Fprintln(os.Stderr, "Usage: agent-deck hub sessions [list] [node-id-or-name] [--json]")
-		fs.PrintDefaults()
+		printHubFlagDefaults(fs)
 	}
 	if err := fs.Parse(normalizeArgs(fs, args)); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -171,8 +170,7 @@ func handleHubSessionsList(profile string, args []string) error {
 }
 
 func handleHubSessionsCreate(profile string, args []string) error {
-	fs := flag.NewFlagSet("hub sessions create", flag.ContinueOnError)
-	fs.SetOutput(io.Discard)
+	fs := newHubCLIFlagSet("hub sessions create")
 	title := fs.String("title", "", "Session title")
 	tool := fs.String("tool", "", "Tool to run on the remote node")
 	cwd := fs.String("cwd", "", "Working directory on the remote node")
@@ -182,11 +180,11 @@ func handleHubSessionsCreate(profile string, args []string) error {
 	fs.Var(&addDirs, "add-dir", "Additional working directory for multi-repo mode on the remote node (repeatable)")
 	attach := fs.Bool("attach", false, "Attach after creating")
 	jsonOutput := fs.Bool("json", false, "Output created session as JSON")
-	connectTimeout := fs.Duration("connect-timeout", 15*time.Second, "Maximum time to wait for the hub websocket connection")
-	resolveTimeout := fs.Duration("resolve-timeout", 5*time.Second, "Maximum time to wait for node-name resolution")
+	connectTimeout := durationCLIFlag(fs, "connect-timeout", 15*time.Second, "Maximum time to wait for the hub websocket connection")
+	resolveTimeout := durationCLIFlag(fs, "resolve-timeout", 5*time.Second, "Maximum time to wait for node-name resolution")
 	fs.Usage = func() {
 		fmt.Fprintln(os.Stderr, "Usage: agent-deck hub sessions create <node-id-or-name> [--title name] [--tool tool] [--cwd path] [--add-dir path ...] [--group group] [--model model] [--attach]")
-		fs.PrintDefaults()
+		printHubFlagDefaults(fs)
 	}
 	if err := fs.Parse(normalizeArgs(fs, args)); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -211,14 +209,13 @@ func handleHubSessionsCreate(profile string, args []string) error {
 }
 
 func handleHubSessionsSimple(profile, action string, args []string) error {
-	fs := flag.NewFlagSet("hub sessions "+action, flag.ContinueOnError)
-	fs.SetOutput(io.Discard)
+	fs := newHubCLIFlagSet("hub sessions " + action)
 	jsonOutput := fs.Bool("json", false, "Output result as JSON")
-	connectTimeout := fs.Duration("connect-timeout", 15*time.Second, "Maximum time to wait for the hub websocket connection")
-	resolveTimeout := fs.Duration("resolve-timeout", 5*time.Second, "Maximum time to wait for node/session resolution")
+	connectTimeout := durationCLIFlag(fs, "connect-timeout", 15*time.Second, "Maximum time to wait for the hub websocket connection")
+	resolveTimeout := durationCLIFlag(fs, "resolve-timeout", 5*time.Second, "Maximum time to wait for node/session resolution")
 	fs.Usage = func() {
 		fmt.Fprintf(os.Stderr, "Usage: agent-deck hub sessions %s <node-id-or-name> <session-id-or-title>\n", action)
-		fs.PrintDefaults()
+		printHubFlagDefaults(fs)
 	}
 	if err := fs.Parse(normalizeArgs(fs, args)); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -237,14 +234,13 @@ func handleHubSessionsSimple(profile, action string, args []string) error {
 }
 
 func handleHubSessionsSandboxShell(profile string, args []string) error {
-	fs := flag.NewFlagSet("hub sessions sandbox-shell", flag.ContinueOnError)
-	fs.SetOutput(io.Discard)
+	fs := newHubCLIFlagSet("hub sessions sandbox-shell")
 	jsonOutput := fs.Bool("json", false, "Output result as JSON without printing the short-lived attach token")
-	connectTimeout := fs.Duration("connect-timeout", 15*time.Second, "Maximum time to wait for the hub websocket connection")
-	resolveTimeout := fs.Duration("resolve-timeout", 5*time.Second, "Maximum time to wait for node/session resolution")
+	connectTimeout := durationCLIFlag(fs, "connect-timeout", 15*time.Second, "Maximum time to wait for the hub websocket connection")
+	resolveTimeout := durationCLIFlag(fs, "resolve-timeout", 5*time.Second, "Maximum time to wait for node/session resolution")
 	fs.Usage = func() {
 		fmt.Fprintln(os.Stderr, "Usage: agent-deck hub sessions sandbox-shell <node-id-or-name> <session-id-or-title>")
-		fs.PrintDefaults()
+		printHubFlagDefaults(fs)
 	}
 	if err := fs.Parse(normalizeArgs(fs, args)); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -264,14 +260,13 @@ func handleHubSessionsSandboxShell(profile string, args []string) error {
 }
 
 func handleHubSessionsUndoDelete(profile string, args []string) error {
-	fs := flag.NewFlagSet("hub sessions undo-delete", flag.ContinueOnError)
-	fs.SetOutput(io.Discard)
+	fs := newHubCLIFlagSet("hub sessions undo-delete")
 	jsonOutput := fs.Bool("json", false, "Output result as JSON")
-	connectTimeout := fs.Duration("connect-timeout", 15*time.Second, "Maximum time to wait for the hub websocket connection")
-	resolveTimeout := fs.Duration("resolve-timeout", 5*time.Second, "Maximum time to wait for node resolution")
+	connectTimeout := durationCLIFlag(fs, "connect-timeout", 15*time.Second, "Maximum time to wait for the hub websocket connection")
+	resolveTimeout := durationCLIFlag(fs, "resolve-timeout", 5*time.Second, "Maximum time to wait for node resolution")
 	fs.Usage = func() {
 		fmt.Fprintln(os.Stderr, "Usage: agent-deck hub sessions undo-delete <node-id-or-name>")
-		fs.PrintDefaults()
+		printHubFlagDefaults(fs)
 	}
 	if err := fs.Parse(normalizeArgs(fs, args)); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -289,14 +284,13 @@ func handleHubSessionsUndoDelete(profile string, args []string) error {
 }
 
 func handleHubSessionsSend(profile string, args []string) error {
-	fs := flag.NewFlagSet("hub sessions send", flag.ContinueOnError)
-	fs.SetOutput(io.Discard)
+	fs := newHubCLIFlagSet("hub sessions send")
 	jsonOutput := fs.Bool("json", false, "Output result as JSON")
-	connectTimeout := fs.Duration("connect-timeout", 15*time.Second, "Maximum time to wait for the hub websocket connection")
-	resolveTimeout := fs.Duration("resolve-timeout", 5*time.Second, "Maximum time to wait for node/session resolution")
+	connectTimeout := durationCLIFlag(fs, "connect-timeout", 15*time.Second, "Maximum time to wait for the hub websocket connection")
+	resolveTimeout := durationCLIFlag(fs, "resolve-timeout", 5*time.Second, "Maximum time to wait for node/session resolution")
 	fs.Usage = func() {
 		fmt.Fprintln(os.Stderr, "Usage: agent-deck hub sessions send <node-id-or-name> <session-id-or-title> <message>")
-		fs.PrintDefaults()
+		printHubFlagDefaults(fs)
 	}
 	if err := fs.Parse(normalizeArgs(fs, args)); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -316,14 +310,13 @@ func handleHubSessionsSend(profile string, args []string) error {
 }
 
 func handleHubSessionsNotes(profile string, args []string) error {
-	fs := flag.NewFlagSet("hub sessions notes", flag.ContinueOnError)
-	fs.SetOutput(io.Discard)
+	fs := newHubCLIFlagSet("hub sessions notes")
 	jsonOutput := fs.Bool("json", false, "Output result as JSON")
-	connectTimeout := fs.Duration("connect-timeout", 15*time.Second, "Maximum time to wait for the hub websocket connection")
-	resolveTimeout := fs.Duration("resolve-timeout", 5*time.Second, "Maximum time to wait for node/session resolution")
+	connectTimeout := durationCLIFlag(fs, "connect-timeout", 15*time.Second, "Maximum time to wait for the hub websocket connection")
+	resolveTimeout := durationCLIFlag(fs, "resolve-timeout", 5*time.Second, "Maximum time to wait for node/session resolution")
 	fs.Usage = func() {
 		fmt.Fprintln(os.Stderr, "Usage: agent-deck hub sessions notes <node-id-or-name> <session-id-or-title> <notes>")
-		fs.PrintDefaults()
+		printHubFlagDefaults(fs)
 	}
 	if err := fs.Parse(normalizeArgs(fs, args)); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -343,8 +336,7 @@ func handleHubSessionsNotes(profile string, args []string) error {
 }
 
 func handleHubSessionsFork(profile string, args []string) error {
-	fs := flag.NewFlagSet("hub sessions fork", flag.ContinueOnError)
-	fs.SetOutput(io.Discard)
+	fs := newHubCLIFlagSet("hub sessions fork")
 	title := fs.String("title", "", "Title for the forked session")
 	fs.StringVar(title, "t", "", "Title for the forked session")
 	group := fs.String("group", "", "Group path for the forked session")
@@ -358,11 +350,11 @@ func handleHubSessionsFork(profile string, args []string) error {
 	sandbox := fs.Bool("sandbox", false, "Run the forked session in a Docker sandbox")
 	sandboxImage := fs.String("sandbox-image", "", "Sandbox image override")
 	jsonOutput := fs.Bool("json", false, "Output result as JSON")
-	connectTimeout := fs.Duration("connect-timeout", 15*time.Second, "Maximum time to wait for the hub websocket connection")
-	resolveTimeout := fs.Duration("resolve-timeout", 5*time.Second, "Maximum time to wait for node/session resolution")
+	connectTimeout := durationCLIFlag(fs, "connect-timeout", 15*time.Second, "Maximum time to wait for the hub websocket connection")
+	resolveTimeout := durationCLIFlag(fs, "resolve-timeout", 5*time.Second, "Maximum time to wait for node/session resolution")
 	fs.Usage = func() {
 		fmt.Fprintln(os.Stderr, "Usage: agent-deck hub sessions fork <node-id-or-name> <session-id-or-title> [options]")
-		fs.PrintDefaults()
+		printHubFlagDefaults(fs)
 	}
 	if err := fs.Parse(normalizeArgs(fs, args)); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -389,18 +381,17 @@ func handleHubSessionsFork(profile string, args []string) error {
 }
 
 func handleHubSessionsWorktreeFinish(profile string, args []string) error {
-	fs := flag.NewFlagSet("hub sessions worktree-finish", flag.ContinueOnError)
-	fs.SetOutput(io.Discard)
+	fs := newHubCLIFlagSet("hub sessions worktree-finish")
 	into := fs.String("into", "", "Target branch to merge into")
 	noMerge := fs.Bool("no-merge", false, "Skip merge and only remove worktree/session metadata")
 	keepBranch := fs.Bool("keep-branch", false, "Do not delete the source branch")
 	force := fs.Bool("force", false, "Skip dirty-worktree check and force cleanup")
 	jsonOutput := fs.Bool("json", false, "Output result as JSON")
-	connectTimeout := fs.Duration("connect-timeout", 15*time.Second, "Maximum time to wait for the hub websocket connection")
-	resolveTimeout := fs.Duration("resolve-timeout", 5*time.Second, "Maximum time to wait for node/session resolution")
+	connectTimeout := durationCLIFlag(fs, "connect-timeout", 15*time.Second, "Maximum time to wait for the hub websocket connection")
+	resolveTimeout := durationCLIFlag(fs, "resolve-timeout", 5*time.Second, "Maximum time to wait for node/session resolution")
 	fs.Usage = func() {
 		fmt.Fprintln(os.Stderr, "Usage: agent-deck hub sessions worktree-finish <node-id-or-name> <session-id-or-title> [options]")
-		fs.PrintDefaults()
+		printHubFlagDefaults(fs)
 	}
 	if err := fs.Parse(normalizeArgs(fs, args)); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -423,14 +414,13 @@ func handleHubSessionsWorktreeFinish(profile string, args []string) error {
 }
 
 func handleHubSessionsRename(profile string, args []string) error {
-	fs := flag.NewFlagSet("hub sessions rename", flag.ContinueOnError)
-	fs.SetOutput(io.Discard)
+	fs := newHubCLIFlagSet("hub sessions rename")
 	jsonOutput := fs.Bool("json", false, "Output result as JSON")
-	connectTimeout := fs.Duration("connect-timeout", 15*time.Second, "Maximum time to wait for the hub websocket connection")
-	resolveTimeout := fs.Duration("resolve-timeout", 5*time.Second, "Maximum time to wait for node/session resolution")
+	connectTimeout := durationCLIFlag(fs, "connect-timeout", 15*time.Second, "Maximum time to wait for the hub websocket connection")
+	resolveTimeout := durationCLIFlag(fs, "resolve-timeout", 5*time.Second, "Maximum time to wait for node/session resolution")
 	fs.Usage = func() {
 		fmt.Fprintln(os.Stderr, "Usage: agent-deck hub sessions rename <node-id-or-name> <session-id-or-title> <new-title>")
-		fs.PrintDefaults()
+		printHubFlagDefaults(fs)
 	}
 	if err := fs.Parse(normalizeArgs(fs, args)); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -450,14 +440,13 @@ func handleHubSessionsRename(profile string, args []string) error {
 }
 
 func handleHubSessionsMove(profile string, args []string) error {
-	fs := flag.NewFlagSet("hub sessions move", flag.ContinueOnError)
-	fs.SetOutput(io.Discard)
+	fs := newHubCLIFlagSet("hub sessions move")
 	jsonOutput := fs.Bool("json", false, "Output result as JSON")
-	connectTimeout := fs.Duration("connect-timeout", 15*time.Second, "Maximum time to wait for the hub websocket connection")
-	resolveTimeout := fs.Duration("resolve-timeout", 5*time.Second, "Maximum time to wait for node/session resolution")
+	connectTimeout := durationCLIFlag(fs, "connect-timeout", 15*time.Second, "Maximum time to wait for the hub websocket connection")
+	resolveTimeout := durationCLIFlag(fs, "resolve-timeout", 5*time.Second, "Maximum time to wait for node/session resolution")
 	fs.Usage = func() {
 		fmt.Fprintln(os.Stderr, "Usage: agent-deck hub sessions move <node-id-or-name> <session-id-or-title> <group-path>")
-		fs.PrintDefaults()
+		printHubFlagDefaults(fs)
 	}
 	if err := fs.Parse(normalizeArgs(fs, args)); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -477,14 +466,13 @@ func handleHubSessionsMove(profile string, args []string) error {
 }
 
 func handleHubSessionsPreview(profile string, args []string) error {
-	fs := flag.NewFlagSet("hub sessions preview", flag.ContinueOnError)
-	fs.SetOutput(io.Discard)
+	fs := newHubCLIFlagSet("hub sessions preview")
 	jsonOutput := fs.Bool("json", false, "Output preview as JSON")
-	connectTimeout := fs.Duration("connect-timeout", 15*time.Second, "Maximum time to wait for the hub websocket connection")
-	resolveTimeout := fs.Duration("resolve-timeout", 5*time.Second, "Maximum time to wait for node/session resolution")
+	connectTimeout := durationCLIFlag(fs, "connect-timeout", 15*time.Second, "Maximum time to wait for the hub websocket connection")
+	resolveTimeout := durationCLIFlag(fs, "resolve-timeout", 5*time.Second, "Maximum time to wait for node/session resolution")
 	fs.Usage = func() {
 		fmt.Fprintln(os.Stderr, "Usage: agent-deck hub sessions preview <node-id-or-name> <session-id-or-title> [--json]")
-		fs.PrintDefaults()
+		printHubFlagDefaults(fs)
 	}
 	if err := fs.Parse(normalizeArgs(fs, args)); err != nil {
 		if errors.Is(err, flag.ErrHelp) {

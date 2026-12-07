@@ -142,7 +142,8 @@ func isValidWatcherType(t string) bool {
 func handleWatcherCreate(profile string, args []string) {
 	fs := flag.NewFlagSet("watcher create", flag.ExitOnError)
 	name := fs.String("name", "", "Watcher name (required)")
-	port := fs.Int("port", 0, "Port for webhook adapter")
+	portContract := intContract("an integer port from 1 to 65535 (0 means unspecified, not allowed for webhook)", "8080")
+	port := checkedIntCLIFlag(fs, "port", 0, "Port for webhook adapter", portContract, func(n int) bool { return n >= 0 && n <= 65535 })
 	topic := fs.String("topic", "", "Topic for ntfy or slack adapter")
 	// --secret is DEPRECATED and refused at runtime (audit M2): an inline secret
 	// leaks via /proc/<pid>/cmdline, `ps`, and shell history. Source the github
@@ -193,7 +194,7 @@ func handleWatcherCreate(profile string, args []string) {
 	switch adapterType {
 	case "webhook":
 		if *port == 0 {
-			fmt.Fprintln(os.Stderr, "Error: --port is required for webhook adapter")
+			fmt.Fprintln(os.Stderr, "Error: --port is required for webhook adapter;", portContract.guidance("port"))
 			os.Exit(1)
 		}
 	case "ntfy":

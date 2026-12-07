@@ -23,14 +23,16 @@ func (e *envVarFlags) String() string { return "" }
 func (e *envVarFlags) Set(val string) error {
 	parts := strings.SplitN(val, "=", 2)
 	if len(parts) != 2 || parts[0] == "" {
-		return fmt.Errorf("invalid env format %q, expected KEY=VALUE", val)
+		return fmt.Errorf("invalid env format; %s", envAssignmentContract.guidance("env"))
 	}
 	if !session.IsValidEnvKey(parts[0]) {
-		return fmt.Errorf("invalid environment variable name %q", parts[0])
+		return fmt.Errorf("invalid environment variable name %q; %s", parts[0], envAssignmentContract.guidance("env"))
 	}
 	(*e)[parts[0]] = parts[1]
 	return nil
 }
+
+var envAssignmentContract = flagContract{"KEY=VALUE", "KEY=VALUE with a shell identifier for KEY", "LOG_LEVEL=debug"}
 
 // handleConductor dispatches conductor subcommands
 func handleConductor(profile string, args []string) {
@@ -122,6 +124,8 @@ func parseConductorSetupArgs(fs *flag.FlagSet, args []string) (string, []string,
 
 func yesAnswer(s string) bool { return s == "y" || s == "yes" }
 
+var conductorAgentContract = flagContract{"AGENT", "claude or codex", "codex"}
+
 // handleConductorSetup sets up a named conductor with directories, sessions, and optionally the Telegram bridge
 func handleConductorSetup(profile string, args []string) {
 	fs := flag.NewFlagSet("conductor setup", flag.ExitOnError)
@@ -130,7 +134,7 @@ func handleConductorSetup(profile string, args []string) {
 	description := fs.String("description", "", "Description for this conductor")
 	heartbeat := fs.Bool("heartbeat", false, "Enable heartbeat for this conductor (default)")
 	noHeartbeat := fs.Bool("no-heartbeat", false, "Disable heartbeat for this conductor")
-	heartbeatIdleMinutes := fs.Int("heartbeat-idle-minutes", 0, "Minutes of idle time before pausing heartbeats (default 0=disabled, negative also disabled)")
+	heartbeatIdleMinutes := integerCLIFlag(fs, "heartbeat-idle-minutes", 0, "Minutes of idle time before pausing heartbeats (default 0=disabled, negative also disabled)")
 	instructionsMD := fs.String("instructions-md", "", "Custom instructions file for this conductor (agent-specific, e.g., ~/docs/conductor-ops.md)")
 	sharedInstructionsMD := fs.String("shared-instructions-md", "", "Custom shared instructions file for all conductors of this agent")
 	claudeMD := fs.String("claude-md", "", "Custom CLAUDE.md for this conductor (e.g., ~/docs/conductor-ryan.md)")
@@ -154,7 +158,7 @@ func handleConductorSetup(profile string, args []string) {
 		fmt.Println()
 		fmt.Println("Options:")
 		fmt.Println("  -agent string")
-		fmt.Println("        Conductor agent runtime: claude or codex (default \"claude\")")
+		fmt.Printf("        Conductor agent runtime (default \"claude\"); %s\n", conductorAgentContract.guidance("agent"))
 		fmt.Println("  -description string")
 		fmt.Println("        Description for this conductor")
 		fmt.Println("  -heartbeat")
@@ -162,7 +166,7 @@ func handleConductorSetup(profile string, args []string) {
 		fmt.Println("  -no-heartbeat")
 		fmt.Println("        Disable heartbeat for this conductor")
 		fmt.Println("  -heartbeat-idle-minutes int")
-		fmt.Println("        Minutes of idle time before pausing heartbeats (default 0=disabled, negative also disabled)")
+		fmt.Println("        Minutes of idle time before pausing heartbeats; integer (e.g. --heartbeat-idle-minutes 15); non-positive values disable it")
 		fmt.Println("  -no-clear-on-compact")
 		fmt.Println("        Claude-only: allow normal compaction instead of /clear when context fills up")
 		fmt.Println()
@@ -186,7 +190,7 @@ func handleConductorSetup(profile string, args []string) {
 		fmt.Println()
 		fmt.Println("Environment:")
 		fmt.Println("  -env KEY=VALUE")
-		fmt.Println("        Environment variable for the conductor session (can be repeated)")
+		fmt.Printf("        Environment variable for the conductor session (can be repeated); %s\n", envAssignmentContract.guidance("env"))
 		fmt.Println("  -env-file string")
 		fmt.Println("        Path to .env file to source before conductor starts")
 		fmt.Println()
@@ -216,7 +220,7 @@ func handleConductorSetup(profile string, args []string) {
 	}
 	spec, err := session.GetConductorAgentSpec(*agent)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+		fmt.Fprintf(os.Stderr, "Error: %v; %s\n", err, conductorAgentContract.guidance("agent"))
 		os.Exit(1)
 	}
 	if *instructionsMD != "" && *claudeMD != "" {
