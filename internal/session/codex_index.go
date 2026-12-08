@@ -647,20 +647,7 @@ func codexRolloutPathInHome(sessionID, codexHome string) string {
 	if !isCodexSessionUUID(sessionID) {
 		return ""
 	}
-	pattern := filepath.Join(codexHome, "sessions", "*", "*", "*",
-		"rollout-*-"+sessionID+".jsonl")
-	matches, err := filepath.Glob(pattern)
-	if err != nil {
-		return ""
-	}
-	if len(matches) == 0 {
-		matches, err = filepath.Glob(filepath.Join(codexHome, "archived_sessions", "rollout-*-"+sessionID+".jsonl"))
-	}
-	if err != nil || len(matches) == 0 {
-		return ""
-	}
-	sort.Strings(matches)
-	return matches[len(matches)-1]
+	return lookupCodexRolloutPath(codexHome, sessionID)
 }
 
 func firstNonEmpty(values ...string) string {
